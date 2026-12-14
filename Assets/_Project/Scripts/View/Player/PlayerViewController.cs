@@ -1,0 +1,192 @@
+using System.Collections.Generic;
+using Project.Core.Events;
+using Project.Simulation;
+using Project.Simulation.Combat;
+using Project.Simulation.Player;
+using Project.View.Camera;
+using Project.View.Input;
+using Project.View.Rendering;
+using UnityEngine;
+
+namespace Project.View.Player
+{
+    /// <summary>
+    /// 橋接 Unity 元件（CharacterController / Animator / InputMgr）與純 C# Simulation 核心。
+    /// 同時實作 ICharacterMover 介面供 PlayerLocomotionSim 驅動位移。
+    /// </summary>
+    [DefaultExecutionOrder(-20)]
+    [RequireComponent(typeof(CharacterController))]
+    public sealed class PlayerViewController : MonoBehaviour, ICharaterMover
+    {
+        public static readonly int HashMoveX = Animator.StringToHash("MoveX");
+        public static readonly int HashMoveY = Animator.StringToHash("MoveY");
+        private static readonly int HashIsDodging = Animator.StringToHash("IsDodging");
+
+        [Header("元件參考")]
+        [SerializeField] private InterpolatedTransformView visualView;          // 防抖插值腳本，負責讓 3D 模型平滑移動
+        [SerializeField] private Animator animator;
+        [SerializeField] private InputMgr inputMgr;                             // 管理鍵盤滑鼠的 InputMgr
+        [SerializeField] private ThirdPersonCameraController cameraController;  // 主攝影機上的 ThirdPersonCameraController
+
+        // 初始區域
+        [Header("初始區域（正式流程設 Lobby (單獨測試戰鬥區時可先切 Battle)")]
+        [SerializeField] private WorldZoneType initialZone = WorldZoneType.Lobby;
+
+        private CharacterController _cc;        // 存放角色身上的碰撞移動元件
+        private PlayerLocomotionSim _sim;       // 存放玩家的純 C# 邏輯大腦
+        private TargetLockSystem _lockSystem;   // 索敵鎖定系統
+
+        // 存放場上所有「可以被鎖定的目標」清單
+        private readonly List<ILockableTarget> _lockCandidates = new List<ILockableTarget>();
+
+        public Vector3 Position => transform.position;
+        public Quaternion Rotation => transform.rotation;
+        public bool IsGrounded => _cc.isGrounded;
+
+        private void Awake()
+        {
+            _cc = GetComponent<CharacterController>();
+            _lockSystem = new TargetLockSystem(searchRadius: 18f, maxLockDistande: 25, halfConeAngleDeg: 60f);
+            _sim = new PlayerLocomotionSim(this, _lockSystem);
+        }
+
+        private void Start()
+        {
+            _sim.SetZone(initialZone);
+
+            // 檢查全域的 60Hz 模擬核心是不是已經啟動好了
+            if(GameSimulation.Active != null)
+            {
+                // 把玩家大腦登記進去，讓模擬核心每秒固定叫它算 60 次邏輯
+                GameSimulation.Active.RegisterTickable(_sim);
+                // 解除暫停狀態，正式開始跑 60Hz 模擬
+                GameSimulation.Active.IsPaused = false;
+            }
+            else
+            {
+                Debug.LogWarning("[PlayerViewController] 找不到 GameSimulation.Active！請確認是從 BootScene 啟動遊戲。");
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if(GameSimulation.Active != null && _sim != null)
+            {
+                // 把自己從模擬核心移除，避免物件都消失了核心還在呼叫它導致報錯
+                GameSimulation.Active.UnregisterTickable(_sim);
+            }
+        }
+
+        // 算邏輯
+        private void Update()
+        {
+            if(inputMgr == null || cameraController == null) return;
+
+            // 如果這一幀玩家剛按下滑鼠中鍵
+            if(inputMgr.LockOnPressedThisFrame)
+            {
+                // 叫索敵系統執行「鎖定或解鎖」：傳入玩家位置、鏡頭水平前方向、場上敵人清單、以及目前所在區域
+                _lockSystem.ToggleLockOn(
+                    transform.position,
+                    cameraController.ForwardXZ,
+                    _lockCandidates,
+                    _sim.CurrentZone
+                );
+
+                // 把鎖定結果同步告訴攝影機（有鎖到怪就叫鏡頭盯著它的胸口；沒鎖到或解鎖了就傳 null）
+                cameraController.SetLockTarget(_lockSystem.CurrentTarget);
+            }
+
+            // 把這一幀所有的鍵盤滑鼠狀態，打包成一個輕量結構體
+            var frameInput = new PlayerInputFrame
+            {
+                MoveInput = inputMgr.MoveInput,
+                CameraForwardXZ = cameraController.ForwardXZ,
+                CameraRightXZ = cameraController.RightXZ,
+                IsShiftHeld = inputMgr.IsShiftHeld,
+                IsDoubleTapRunHeld = inputMgr.IsDoubleTapWprintHeld,
+                DodgePressed = inputMgr.DodgePressedThisFrame
+            };
+            // 把打包好的按鍵資訊餵給邏輯大腦（加 in 代表傳唯讀參考，少複製一次記憶體更省效能）
+            _sim.SetInput(in frameInput);
+        }
+
+        // 更新元件
+        private void LateUpdate()
+        {
+            if(GameSimulation.Active == null || visualView == null) return;
+
+            // 1. 取得目前畫面介於「上一次邏輯」與「最新邏輯」之間的補幀進度（0.0 ~ 1.0）
+            float alpha = GameSimulation.Active.InterpolationAlpha;
+            // 叫子物件的視覺模型套用平滑插值，解決 144Hz / 240Hz 螢幕畫面微抖動的問題
+            visualView.ApplyInterpolation(
+                _sim.PrevPosition,
+                _sim.CurrPosition,
+                _sim.PrevRotation,
+                _sim.CurrRotation,
+                alpha,
+                _sim.SkipInterpolationThisFrame
+            );
+
+            // 本幀已經處理完瞬移開關了，立刻把它重設回 false，免得下一幀也跳過插值
+            _sim.SkipInterpolationThisFrame = false;
+            
+            // 2. 如果有綁定動畫控制器，就把邏輯算出的動作狀態餵給 Animator
+            if(animator != null)
+            {
+                animator.SetFloat(HashMoveX, _sim.AnimMoveLocal.x, 0.08f, Time.unscaledDeltaTime);
+                animator.SetFloat(HashMoveY, _sim.AnimMoveLocal.y, alpha, Time.unscaledDeltaTime);
+                animator.SetBool(HashIsDodging, _sim.CurrentState == BasicActionState.Dodge);
+            }
+        }
+
+        // 給外部（例如傳送門）呼叫：通知邏輯大腦玩家換到安全區還是戰鬥區
+        public void SetZone(WorldZoneType zone) => _sim.SetZone(zone);
+        // 給外部（例如傳送門或瞬移技能）呼叫：把玩家直接傳送到指定位置與朝向（自動防拉影）
+        public void TeleportTo(Vector3 pos, Quaternion rot) => _sim.TeleportTo(pos, rot);
+
+        // 給場上的怪物或測試木樁呼叫：出生時把自己加進「可鎖定候選名單」
+        public void RegisterLockCandidate(ILockableTarget target)
+        {
+            if(target != null && !_lockCandidates.Contains(target))
+            {
+                _lockCandidates.Add(target);
+            }
+        }
+
+        // 給怪物死亡回物件池或測試木樁消失時呼叫：把自己從候選名單移除
+        public void UnregisterLockCandidate(ILockableTarget target)
+        {
+            if(target != null)
+            {
+                _lockCandidates.Remove(target);
+            }
+        }
+
+        // === 以下是實作 ICharacterMover 介面，讓純 C# 邏輯大腦能安全操控 Unity 物理身體 ===
+
+        // 讓邏輯大腦叫身體往前移動一段距離
+        public void Move(Vector3 motion)
+        {
+            if(_cc != null && _cc.enabled)
+            {
+                _cc.Move(motion);
+            }
+        }
+
+        // 讓邏輯大腦直接設定角色的身體朝向
+        public void SetRotation(Quaternion rot)
+        {
+            transform.rotation = rot;
+        }
+
+        // 讓邏輯大腦執行「瞬移」（跨過牆壁直接換座標）
+        public void Teleport(Vector3 position, Quaternion rotation)
+        {
+            // Unity 的坑：直接改 transform.position 前必須先關掉 CharacterController，不然它會把角色拉回原地
+            _cc.enabled = false;
+            transform.SetPositionAndRotation(position, rotation);
+            _cc.enabled = true;
+        }
+    }
+}

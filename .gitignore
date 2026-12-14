@@ -1,0 +1,59 @@
+# === Unity 自動生成快取（切勿上傳） ===
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# === Addressables 建置暫存 ===
+/[Aa]ssets/AddressableAssetsData/*/*.bin*
+/[Aa]ssets/StreamingAssets/aa.meta
+/[Aa]ssets/StreamingAssets/aa/*
+
+# === IDE 與自動產生的方案檔 ===
+.vs/
+.idea/
+.vscode/
+*.csproj
+*.unityproj
+*.sln
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+
+# === 本專案專屬排除（存檔與後端編譯產物） ===
+/Saves/
+*.pb
+*.pb.tmp
+/BackendServer/bin/
+/BackendServer/obj/
+
+# === 系統暫存檔 ===
+.DS_Store
+Thumbs.db
+
+# === 若未來轉公開倉庫且含付費素材，取消下方註解 ===
+# /Assets/_Project/Art/PaidAssets/
+
+*.slnx
+
+# === 排除美術資源與範例包（只推代碼與專案設定） ===
+/Assets/_Project/Art/
+/Assets/_Project/Art.meta
+/Assets/TextMesh Pro/Examples & Extras/
+/Assets/TextMesh Pro/Examples & Extras.meta

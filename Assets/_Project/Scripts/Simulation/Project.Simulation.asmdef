@@ -1,0 +1,16 @@
+{
+    "name": "Project.Simulation",
+    "rootNamespace": "",
+    "references": [
+        "GUID:2a295e0fb48476e48bb41b7dee293e1a"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
