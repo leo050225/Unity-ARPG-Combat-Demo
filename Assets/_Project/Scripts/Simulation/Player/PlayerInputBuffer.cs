@@ -35,10 +35,10 @@ namespace Project.Simulation.Player
         /// </summary>
         public PlayerInputBuffer(float bufferWindowSeconds = 0.15f)
         {
-            // 依 60Hz 固定步長換算成邏輯 Tick 數（1s = 60 Ticks / 0.15s = 9 Ticks）
+            // 依 60Hz 固定步長換算成邏輯 Tick 數
             _bufferTick = (int)(bufferWindowSeconds * GameSimulation.TickRate + 0.5f);
 
-            // 保底防禦：即使外部傳入極小值或負數，至少保留 1 個 Tick 的有效視窗，防止按鍵瞬間失效。
+            // 至少保留 1 個 Tick 的有效視窗，防止按鍵瞬間失效。
             if(_bufferTick < 1) _bufferTick = 1;
         }
 
@@ -56,13 +56,12 @@ namespace Project.Simulation.Player
 
         /// <summary>
         /// 嘗試消費指定的預期動作指令。
-        /// 呼叫端（如狀態機或移動核心）在「當前狀態允許觸發某動作」的條件成立時呼叫此方法。
         /// </summary>
         public bool TryConsume(BufferedActionType expectedAction, int currentTick)
         {
             // 1. 指令不符時直接返回 false，且「不清空緩衝」，
             //    讓其他優先級或後續條件檢查仍有機會消費這筆預輸入。
-            if(_bufferedAction == expectedAction) return false;
+            if(_bufferedAction != expectedAction) return false;
 
             // 2. 仍在有效視窗內：立即消費（歸零防止同一個按鍵被重複觸發兩次）並回傳成功
             if(currentTick <= _expireTick)

@@ -106,6 +106,7 @@ namespace Project.Bootstrap
             // 收容跟節點初始化
             var poolRootGo = new GameObject("[ObjectPoolRoot]");
             poolRootGo.transform.SetParent(transform, false);
+            
             // 物件池初始化
             ObjectPoolMgr = new ObjectPoolMgr(ResourceMgr, poolRootGo.transform);
 
