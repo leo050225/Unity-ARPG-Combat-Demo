@@ -38,10 +38,10 @@ namespace Project.View.Input
 
         // 外部快取
         public Vector2 MoveInput => _moveAction != null ? _moveAction.ReadValue<Vector2>() : Vector2.zero;  //WASD平面移動輸入量
-        public Vector2 LookInput => _lookAction != null ? _moveAction.ReadValue<Vector2>() : Vector2.zero;  // 滑鼠視角移動增量
+        public Vector2 LookInput => _lookAction != null ? _lookAction.ReadValue<Vector2>() : Vector2.zero;  // 滑鼠視角移動增量
         public bool IsShiftHeld => _dodgeAction != null && _dodgeAction.IsPressed();                        // 持續按住Shift
         public bool DodgePressedThisFrame => _dodgeAction != null && _dodgeAction.WasPressedThisFrame();    // 本幀剛按下Shift邊緣觸發事件
-        public bool LockOnPressedThisFrame => _lockOnAction != null && _lookAction.WasPressedThisFrame();   // 本幀剛按下滑鼠中邊緣觸發事件
+        public bool LockOnPressedThisFrame => _lockOnAction != null && _lockOnAction.WasPressedThisFrame();   // 本幀剛按下滑鼠中邊緣觸發事件
         public bool IsDoubleTapWprintHeld => _isDoubleTapRun;
 
         private void Awake()
@@ -53,8 +53,8 @@ namespace Project.View.Input
             }
 
             // 查找 Action Map
-            _gameplayMap = inputActions.FindActionMap("Gameplay", throwIfNotFound: true);
-            _uiMap = inputActions.FindActionMap("UI", throwIfNotFound: false);
+            _gameplayMap = inputActions.FindActionMap("Gameplay Action", throwIfNotFound: true);
+            _uiMap = inputActions.FindActionMap("UI Action", throwIfNotFound: false);
 
             // 一次性快取所有核心戰鬥操作 Action   
             _moveAction = _gameplayMap.FindAction("Move", throwIfNotFound: true);
@@ -88,8 +88,8 @@ namespace Project.View.Input
         /// </summary>
         public void SwitchToGameplay()
         {
+            _gameplayMap?.Enable();
             _uiMap?.Disable();
-            _gameplayMap.Enable();
 
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible = false;

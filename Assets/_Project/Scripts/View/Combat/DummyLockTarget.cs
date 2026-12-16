@@ -22,7 +22,10 @@ namespace Project.View.Combat
 
         private void OnEnable()
         {
-            if(playerViewController == null) return;
+            if (playerViewController == null)
+            {
+                playerViewController = FindFirstObjectByType<PlayerViewController>();
+            }
 
             playerViewController?.RegisterLockCandidate(this);
         }

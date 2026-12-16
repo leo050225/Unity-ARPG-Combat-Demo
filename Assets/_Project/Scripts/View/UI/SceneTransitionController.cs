@@ -59,8 +59,9 @@ namespace Project.View.UI
             
             if(loadingPanel != null)
             {
-                loadingPanel.SetActive(false);
+                loadingPanel.SetActive(true);
             }
+            UpdateProgress(0f);
 
             await SceneFlowService.LoadSceneAsync(tartgetSceneIndex, UpdateProgress);
         }

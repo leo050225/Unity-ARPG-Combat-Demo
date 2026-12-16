@@ -36,7 +36,7 @@ namespace Project.Core.FrameRate
         private const string PreKeyVSync = "Settings_VSyncEnable";
 
         // 當前幀數
-        public FrameRateMode CurrentMode {get; private set;} = FrameRateMode.Fps60;
+        public FrameRateMode CurrentMode {get; private set;} = FrameRateMode.Unlimited;
 
         // 是否開啟垂直同步
         public bool IsVSyncEnabled {get; private set;}
@@ -51,12 +51,12 @@ namespace Project.Core.FrameRate
             bool savedVSync = PlayerPrefs.GetInt(PreKeyVSync, 0) == 1;
 
             // 防禦性轉換：若外部篡改或存檔異常，一律安全回退至 Fps60
-            CurrentMode = savedMode switch
-            {
-                (int)FrameRateMode.Fps30 => FrameRateMode.Fps30,
-                (int)FrameRateMode.Unlimited => FrameRateMode.Unlimited,
-                _ => FrameRateMode.Fps60
-            };
+            // CurrentMode = savedMode switch
+            // {
+            //     (int)FrameRateMode.Fps30 => FrameRateMode.Fps30,
+            //     (int)FrameRateMode.Unlimited => FrameRateMode.Unlimited,
+            //     _ => FrameRateMode.Fps60
+            // };
 
             // 初始化還原時不需要再寫回磁碟（saveToPrefs: false
             if(savedVSync)
@@ -88,7 +88,6 @@ namespace Project.Core.FrameRate
             }
 
             EventBus.Publish(new FrameRateChangeEvent(CurrentMode, IsVSyncEnabled));
-            Debug.Log($"[FrameRateController] 切換幀率模式：{CurrentMode} (vSyncCount=0, targetFrameRate={Application.targetFrameRate})");
         }
 
         /// <summary>

@@ -32,9 +32,9 @@ namespace Project.View.Player
         [Header("初始區域（正式流程設 Lobby (單獨測試戰鬥區時可先切 Battle)")]
         [SerializeField] private WorldZoneType initialZone = WorldZoneType.Lobby;
 
-        private CharacterController _cc;        // 存放角色身上的碰撞移動元件
-        private PlayerLocomotionSim _sim;       // 存放玩家的純 C# 邏輯大腦
-        private TargetLockSystem _lockSystem;   // 索敵鎖定系統
+        private CharacterController _cc;           // 存放角色身上的碰撞移動元件
+        private PlayerLocomotionSim _locSim;       // 控制玩家移動和動作核心
+        private TargetLockSystem _lockSystem;      // 索敵鎖定系統
 
         // 存放場上所有「可以被鎖定的目標」清單
         private readonly List<ILockableTarget> _lockCandidates = new List<ILockableTarget>();
@@ -47,18 +47,21 @@ namespace Project.View.Player
         {
             _cc = GetComponent<CharacterController>();
             _lockSystem = new TargetLockSystem(searchRadius: 18f, maxLockDistande: 25, halfConeAngleDeg: 60f);
-            _sim = new PlayerLocomotionSim(this, _lockSystem);
+            _locSim = new PlayerLocomotionSim(this, _lockSystem);
         }
 
         private void Start()
         {
-            _sim.SetZone(initialZone);
+            if (visualView == null) Debug.LogError("[PlayerViewController] visualView 未綁定！");
+            if (animator == null) Debug.LogError("[PlayerViewController] animator 未綁定！");
+
+            _locSim.SetZone(initialZone);
 
             // 檢查全域的 60Hz 模擬核心是不是已經啟動好了
             if(GameSimulation.Active != null)
             {
                 // 把玩家大腦登記進去，讓模擬核心每秒固定叫它算 60 次邏輯
-                GameSimulation.Active.RegisterTickable(_sim);
+                GameSimulation.Active.RegisterTickable(_locSim);
                 // 解除暫停狀態，正式開始跑 60Hz 模擬
                 GameSimulation.Active.IsPaused = false;
             }
@@ -70,10 +73,10 @@ namespace Project.View.Player
 
         private void OnDestroy()
         {
-            if(GameSimulation.Active != null && _sim != null)
+            if(GameSimulation.Active != null && _locSim != null)
             {
                 // 把自己從模擬核心移除，避免物件都消失了核心還在呼叫它導致報錯
-                GameSimulation.Active.UnregisterTickable(_sim);
+                GameSimulation.Active.UnregisterTickable(_locSim);
             }
         }
 
@@ -90,7 +93,7 @@ namespace Project.View.Player
                     transform.position,
                     cameraController.ForwardXZ,
                     _lockCandidates,
-                    _sim.CurrentZone
+                    _locSim.CurrentZone
                 );
 
                 // 把鎖定結果同步告訴攝影機（有鎖到怪就叫鏡頭盯著它的胸口；沒鎖到或解鎖了就傳 null）
@@ -108,42 +111,44 @@ namespace Project.View.Player
                 DodgePressed = inputMgr.DodgePressedThisFrame
             };
             // 把打包好的按鍵資訊餵給邏輯大腦（加 in 代表傳唯讀參考，少複製一次記憶體更省效能）
-            _sim.SetInput(in frameInput);
+            _locSim.SetInput(in frameInput);
         }
 
         // 更新元件
         private void LateUpdate()
         {
-            if(GameSimulation.Active == null || visualView == null) return;
+            if(GameSimulation.Active == null) return;
 
-            // 1. 取得目前畫面介於「上一次邏輯」與「最新邏輯」之間的補幀進度（0.0 ~ 1.0）
-            float alpha = GameSimulation.Active.InterpolationAlpha;
-            // 叫子物件的視覺模型套用平滑插值，解決 144Hz / 240Hz 螢幕畫面微抖動的問題
-            visualView.ApplyInterpolation(
-                _sim.PrevPosition,
-                _sim.CurrPosition,
-                _sim.PrevRotation,
-                _sim.CurrRotation,
-                alpha,
-                _sim.SkipInterpolationThisFrame
-            );
+            if(visualView != null)
+            {
+                // 1. 取得目前畫面介於「上一次邏輯」與「最新邏輯」之間的補幀進度（0.0 ~ 1.0）
+                float alpha = GameSimulation.Active.InterpolationAlpha;
+                // 叫子物件的視覺模型套用平滑插值，解決 144Hz / 240Hz 螢幕畫面微抖動的問題
+                visualView.ApplyInterpolation(
+                    _locSim.PrevPosition,
+                    _locSim.CurrPosition,
+                    _locSim.PrevRotation,
+                    _locSim.CurrRotation,
+                    alpha,
+                    _locSim.SkipInterpolationThisFrame
+                );
+                // 本幀已經處理完瞬移開關了，立刻把它重設回 false，免得下一幀也跳過插值
+                _locSim.SkipInterpolationThisFrame = false;
+            }
 
-            // 本幀已經處理完瞬移開關了，立刻把它重設回 false，免得下一幀也跳過插值
-            _sim.SkipInterpolationThisFrame = false;
-            
             // 2. 如果有綁定動畫控制器，就把邏輯算出的動作狀態餵給 Animator
             if(animator != null)
             {
-                animator.SetFloat(HashMoveX, _sim.AnimMoveLocal.x, 0.08f, Time.unscaledDeltaTime);
-                animator.SetFloat(HashMoveY, _sim.AnimMoveLocal.y, alpha, Time.unscaledDeltaTime);
-                animator.SetBool(HashIsDodging, _sim.CurrentState == BasicActionState.Dodge);
+                animator.SetFloat(HashMoveX, _locSim.AnimMoveLocal.x, 0.08f, Time.unscaledDeltaTime);
+                animator.SetFloat(HashMoveY, _locSim.AnimMoveLocal.y, 0.08f, Time.unscaledDeltaTime);
+                animator.SetBool(HashIsDodging, _locSim.CurrentState == BasicActionState.Dodge);
             }
         }
 
         // 給外部（例如傳送門）呼叫：通知邏輯大腦玩家換到安全區還是戰鬥區
-        public void SetZone(WorldZoneType zone) => _sim.SetZone(zone);
+        public void SetZone(WorldZoneType zone) => _locSim.SetZone(zone);
         // 給外部（例如傳送門或瞬移技能）呼叫：把玩家直接傳送到指定位置與朝向（自動防拉影）
-        public void TeleportTo(Vector3 pos, Quaternion rot) => _sim.TeleportTo(pos, rot);
+        public void TeleportTo(Vector3 pos, Quaternion rot) => _locSim.TeleportTo(pos, rot);
 
         // 給場上的怪物或測試木樁呼叫：出生時把自己加進「可鎖定候選名單」
         public void RegisterLockCandidate(ILockableTarget target)

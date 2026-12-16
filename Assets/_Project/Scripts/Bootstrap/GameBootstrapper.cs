@@ -123,8 +123,6 @@ namespace Project.Bootstrap
             _sceneCts = new CancellationTokenSource();
 
             SceneFlowService.Register(LoadSceneWithCleanupAsync);
-
-            Debug.Log("[GameBootstrapper] Phase 0 核心基建初始化完成。");
         }
 
         /// <summary>
@@ -178,8 +176,10 @@ namespace Project.Bootstrap
                 {
                     await Task.Yield();
                 }
+
+                Simulation.IsPaused = targetSceneBuildIndex != GameWorldSceneIndex;
+
                 onProgress?.Invoke(1f);
-                Debug.Log($"[GameBootstrapper] 場景切換完成(BuildIndex={targetSceneBuildIndex})，四步清場已執行。");
             }
             finally
             {

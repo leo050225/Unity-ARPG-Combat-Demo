@@ -13,6 +13,7 @@ namespace Project.View.Camera
     /// 2. 鎖定目標時平滑跟隨目標方向，同時維持玩家與目標同框。
     /// 3. 自肩部錨點發射 Physics.SphereCast 偵測 Obstacle / Ground 層防穿牆。
     /// </summary>
+    [DefaultExecutionOrder(10)]
     public sealed class ThirdPersonCameraController : MonoBehaviour
     {
         [Header("跟隨與輸入")]
@@ -149,40 +150,40 @@ namespace Project.View.Camera
                         minPitch, maxPitch
                     );
                 }
-                // 未鎖定狀態，且處於游標鎖定的 Gameplay
-                else if(inputMgr != null && Cursor.lockState == CursorLockMode.Locked)
-                {
-                    // 讀取本幀滑鼠 X / Y 移動增量
-                    Vector2 look = inputMgr.LookInput;
-                    // 滑鼠右移（look.x > 0）增加 Yaw，使鏡頭順時針右轉
-                    _yaw += look.x * mouseSensitivity;
-                    // 滑鼠上移（look.y > 0）減少 Pitch（負值為抬頭），並嚴格鉗制於 minPitch ~ maxPitch 之間
-                    _pitch = Mathf.Clamp(_pitch - look.y * mouseSensitivity, minPitch, maxPitch);
-                }
-                
-                // 依計算完成的俯仰角與偏航角組合出最終攝影機旋轉（Roll 永遠鎖死為 0° 防止畫面傾斜）
-                Quaternion camRot = Quaternion.Euler(_pitch, _yaw, 0f);
-                // 計算從肩部錨點「往攝影機後方拉出」的單位方向向量（等同於 -camForward）
-                Vector3 backDir = camRot * Vector3.back;
-
-                // 先假設無障礙物，目標臂長為預設標準距離
-                float targetDistance = defaultDistance;
-                if(Physics.SphereCast(pivotPos, collisionRadius, backDir, out RaycastHit hit, defaultDistance, collisionLayers, QueryTriggerInteraction.Ignore))
-                {
-                    // 若撞到牆壁或地面，將目標距離縮短至撞擊點再往前多預留 0.1m 的近裁剪面緩衝，並限制不小於 minDistance
-                    targetDistance = Mathf.Clamp(hit.distance - 0.1f, minDistance, defaultDistance);
-                }
-
-                // 非對稱防穿牆縮放策略：
-                // 1. 遇牆拉近（targetDistance < _currentDistance）：立刻瞬縮到位，確保「零穿牆幀」。
-                // 2. 離牆拉遠（targetDistance >= _currentDistance）：透過幀率無關指數阻尼平滑拉回，避免視角突然彈跳生硬。
-                _currentDistance = targetDistance < _currentDistance ?
-                                    targetDistance :
-                                    Mathf.Lerp(_currentDistance, targetDistance, 1f - Mathf.Exp(-10 * Time.unscaledDeltaTime));
-                
-                // 一次底層原生呼叫同時寫入最終世界座標（錨點 + 後退方向 * 實際臂長）與旋轉，減少 Transform 矩陣重算次數
-                transform.SetPositionAndRotation(pivotPos + backDir * _currentDistance, camRot);
             }
+            // 未鎖定狀態，且處於游標鎖定的 Gameplay
+            else if(inputMgr != null && Cursor.lockState == CursorLockMode.Locked)
+            {
+                // 讀取本幀滑鼠 X / Y 移動增量
+                Vector2 look = inputMgr.LookInput;
+                // 滑鼠右移（look.x > 0）增加 Yaw，使鏡頭順時針右轉
+                _yaw += look.x * mouseSensitivity;
+                // 滑鼠上移（look.y > 0）減少 Pitch（負值為抬頭），並嚴格鉗制於 minPitch ~ maxPitch 之間
+                _pitch = Mathf.Clamp(_pitch - look.y * mouseSensitivity, minPitch, maxPitch);
+            }
+            
+            // 依計算完成的俯仰角與偏航角組合出最終攝影機旋轉（Roll 永遠鎖死為 0° 防止畫面傾斜）
+            Quaternion camRot = Quaternion.Euler(_pitch, _yaw, 0f);
+            // 計算從肩部錨點「往攝影機後方拉出」的單位方向向量（等同於 -camForward）
+            Vector3 backDir = camRot * Vector3.back;
+
+            // 先假設無障礙物，目標臂長為預設標準距離
+            float targetDistance = defaultDistance;
+            if(Physics.SphereCast(pivotPos, collisionRadius, backDir, out RaycastHit hit, defaultDistance, collisionLayers, QueryTriggerInteraction.Ignore))
+            {
+                // 若撞到牆壁或地面，將目標距離縮短至撞擊點再往前多預留 0.1m 的近裁剪面緩衝，並限制不小於 minDistance
+                targetDistance = Mathf.Clamp(hit.distance - 0.1f, minDistance, defaultDistance);
+            }
+
+            // 非對稱防穿牆縮放策略：
+            // 1. 遇牆拉近（targetDistance < _currentDistance）：立刻瞬縮到位，確保「零穿牆幀」。
+            // 2. 離牆拉遠（targetDistance >= _currentDistance）：透過幀率無關指數阻尼平滑拉回，避免視角突然彈跳生硬。
+            _currentDistance = targetDistance < _currentDistance ?
+                                targetDistance :
+                                Mathf.Lerp(_currentDistance, targetDistance, 1f - Mathf.Exp(-10 * Time.unscaledDeltaTime));
+            
+            // 一次底層原生呼叫同時寫入最終世界座標（錨點 + 後退方向 * 實際臂長）與旋轉，減少 Transform 矩陣重算次數
+            transform.SetPositionAndRotation(pivotPos + backDir * _currentDistance, camRot);
         }
     }
 }

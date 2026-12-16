@@ -39,7 +39,7 @@ namespace Project.Simulation.Player
         // 移動與手感參數 ==
         private const float WalkSpeed = 4.2f;   // 走路速度
         private const float RunSpeed = 7.5f; // 奔跑速度
-        private const float DodgeSpeed = 12.5f; // 閃避速度
+        private const float DodgeSpeed = 8f; // 閃避速度
         private const float Gravity = -25f;     // 重力加速度
         private const float TurnSpeedDeg = 720f;// 角色轉身速度
 
@@ -152,7 +152,7 @@ namespace Project.Simulation.Player
         /// </summary>
         public void TeleportTo(Vector3 position, Quaternion rotation)
         {
-            // [新增] 傳送瞬移前歸零垂直速度，避免從斜坡或空中進入傳送門時把殘留墜落速度帶到目的地
+            // 傳送瞬移前歸零垂直速度，避免從斜坡或空中進入傳送門時把殘留墜落速度帶到目的地
             _verticalVelocity = 0f;
             _mover.Teleport(position, rotation); // 執行傳送
             SyncTransformSnapshot();             // 更新新的位置
@@ -200,7 +200,7 @@ namespace Project.Simulation.Player
                 moveDir.Normalize(); // 斜著按 W+D 時才不會跑得比直走快
             }
 
-            // [修改] 重排原 Step 4 與 Step 5 的閃避到期／連閃判斷順序：
+            // Step 4 與 Step 5 的閃避到期／連閃判斷順序：
             // 先檢查當前閃避是否於本 Tick 到期；若玩家已預輸入第 2 閃則直接無縫銜接，
             // 徹底解決原版「到期當幀多衝 1 Tick 位移」與「兩段連閃間閃回 Idle/Walk 1 幀」的手感問題
             bool dodgeJustEnded = _state == BasicActionState.Dodge && currentTick >= _dodgeEndTick;
@@ -346,7 +346,7 @@ namespace Project.Simulation.Player
 
                 // 世界座標方向 轉成相對 角色本身的朝向方向(為了動畫撥放)
                 Vector3 localDir = Quaternion.Inverse(_mover.Rotation) * moveDir;
-                AnimMoveLocal = new Vector2(localDir.x, localDir.y);
+                AnimMoveLocal = new Vector2(localDir.x, localDir.z);
                 ChangeState(BasicActionState.Walk);
             }
             else
