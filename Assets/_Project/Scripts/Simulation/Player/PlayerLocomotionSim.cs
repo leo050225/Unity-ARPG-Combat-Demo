@@ -62,7 +62,7 @@ namespace Project.Simulation.Player
 
         // 區域狀態 與 按鍵輸入資料 的暫存
         private WorldZoneType _currentZone = WorldZoneType.Lobby;   // 角色目前所在區域
-        private PlayerInputFrame _latestInput;                     // 畫面最新一幀的按鍵輸入資料
+        private PlayerInputFrame _latestInput;                      // 畫面最新一幀的按鍵輸入資料
         private bool _pendingDodgeEdge;                             // 玩家是否按下閃避
         
         // 角色目前狀態
@@ -86,7 +86,7 @@ namespace Project.Simulation.Player
         public Vector2 AnimMoveLocal {get; private set;}    // 動畫移動數值
         public BasicActionState CurrentState => _state;     // 當前動作狀態
 
-        // [新增] 對外暴露當前區域，讓 PlayerViewController 進行中鍵鎖定時可傳入真實區域（禁止在 Lobby 鎖定）
+        // 對外暴露當前區域，讓 PlayerViewController 進行中鍵鎖定時可傳入真實區域（禁止在 Lobby 鎖定）
         public WorldZoneType CurrentZone => _currentZone;
 
         public int InvincibleUntilTick {get; private set;} = -1;    // 無敵到第幾個Tick

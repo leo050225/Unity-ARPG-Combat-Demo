@@ -18,34 +18,37 @@ namespace Project.View.Player
     [RequireComponent(typeof(CharacterController))]
     public sealed class PlayerViewController : MonoBehaviour, ICharaterMover
     {
-        public static readonly int HashMoveX = Animator.StringToHash("MoveX");
-        public static readonly int HashMoveY = Animator.StringToHash("MoveY");
-        private static readonly int HashIsDodging = Animator.StringToHash("IsDodging");
+        [Header("初始區域")]
+        [SerializeField] private WorldZoneType initialZone = WorldZoneType.Lobby;
 
-        [Header("元件參考")]
+        [Header("View層元件")]
         [SerializeField] private InterpolatedTransformView visualView;          // 防抖插值腳本，負責讓 3D 模型平滑移動
-        [SerializeField] private Animator animator;
         [SerializeField] private InputMgr inputMgr;                             // 管理鍵盤滑鼠的 InputMgr
         [SerializeField] private ThirdPersonCameraController cameraController;  // 主攝影機上的 ThirdPersonCameraController
 
-        // 初始區域
-        [Header("初始區域（正式流程設 Lobby (單獨測試戰鬥區時可先切 Battle)")]
-        [SerializeField] private WorldZoneType initialZone = WorldZoneType.Lobby;
+        [Header("Unity元件")]
+        [SerializeField] private Animator animator;
+        [SerializeField] private CharacterController _cc;
 
-        private CharacterController _cc;           // 存放角色身上的碰撞移動元件
+        // C# 60Hz元件
         private PlayerLocomotionSim _locSim;       // 控制玩家移動和動作核心
         private TargetLockSystem _lockSystem;      // 索敵鎖定系統
 
-        // 存放場上所有「可以被鎖定的目標」清單
+        // 場上 能被鎖定單位 清單
         private readonly List<ILockableTarget> _lockCandidates = new List<ILockableTarget>();
 
         public Vector3 Position => transform.position;
         public Quaternion Rotation => transform.rotation;
         public bool IsGrounded => _cc.isGrounded;
 
+        // Animator參數
+        public static readonly int HashMoveX = Animator.StringToHash("MoveX");
+        public static readonly int HashMoveY = Animator.StringToHash("MoveY");
+        private static readonly int HashIsDodging = Animator.StringToHash("IsDodging");
+
         private void Awake()
         {
-            _cc = GetComponent<CharacterController>();
+            if(_cc == null) _cc = GetComponent<CharacterController>();
             _lockSystem = new TargetLockSystem(searchRadius: 18f, maxLockDistande: 25, halfConeAngleDeg: 60f);
             _locSim = new PlayerLocomotionSim(this, _lockSystem);
         }
@@ -67,7 +70,7 @@ namespace Project.View.Player
             }
             else
             {
-                Debug.LogWarning("[PlayerViewController] 找不到 GameSimulation.Active！請確認是從 BootScene 啟動遊戲。");
+                Debug.LogError("[PlayerViewController] 找不到 GameSimulation.Active！請確認是從 BootScene 啟動遊戲。");
             }
         }
 
@@ -80,7 +83,6 @@ namespace Project.View.Player
             }
         }
 
-        // 算邏輯
         private void Update()
         {
             if(inputMgr == null || cameraController == null) return;
@@ -96,7 +98,7 @@ namespace Project.View.Player
                     _locSim.CurrentZone
                 );
 
-                // 把鎖定結果同步告訴攝影機（有鎖到怪就叫鏡頭盯著它的胸口；沒鎖到或解鎖了就傳 null）
+                // 把鎖定結果同步告訴攝影機
                 cameraController.SetLockTarget(_lockSystem.CurrentTarget);
             }
 
@@ -110,11 +112,10 @@ namespace Project.View.Player
                 IsDoubleTapRunHeld = inputMgr.IsDoubleTapWprintHeld,
                 DodgePressed = inputMgr.DodgePressedThisFrame
             };
-            // 把打包好的按鍵資訊餵給邏輯大腦（加 in 代表傳唯讀參考，少複製一次記憶體更省效能）
+            // 把打包好的按鍵資訊給邏輯大腦
             _locSim.SetInput(in frameInput);
         }
 
-        // 更新元件
         private void LateUpdate()
         {
             if(GameSimulation.Active == null) return;

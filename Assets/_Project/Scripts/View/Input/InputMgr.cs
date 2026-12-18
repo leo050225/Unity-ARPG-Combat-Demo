@@ -10,7 +10,7 @@ namespace Project.View.Input
     /// 1. 支援 Gameplay / UI 雙 Action Map 切換與游標鎖定狀態同步。
     /// 2. 內建 250ms 雙擊 W 跑步慣性偵測（鬆開所有方向鍵即結束慣性）。
     /// </summary>
-    [DefaultExecutionOrder(-50)] // [新增] 鎖定最早執行，確保本幀雙擊 W 狀態機在 PlayerViewController(-20) 讀取前即更新完成
+    [DefaultExecutionOrder(-50)] // 鎖定最早執行，確保本幀雙擊 W 狀態機在 PlayerViewController(-20) 讀取前即更新完成
     public class InputMgr : MonoBehaviour
     {
         // 雙W 判定時間

@@ -1,4 +1,3 @@
-using System;
 using Project.Core.Events;
 using Project.Simulation.Combat;
 using Project.View.Input;
@@ -118,7 +117,7 @@ namespace Project.View.Camera
             // 處於鎖敵狀態
             if(_isLockedOn)
             {
-                // [修改] 優先讀取存活目標的胸口掛點 LockPointPosition，無引用時才退回事件保底座標
+                // 優先讀取存活目標的胸口掛點 LockPointPosition，無引用時才退回事件保底座標
                 Vector3 targetPos = (_lockTarget != null && _lockTarget.IsAlive)
                     ? _lockTarget.LockPointPosition
                     : _lockTargetFallbackPos;
@@ -136,8 +135,8 @@ namespace Project.View.Camera
                     // 經過Unity處理 如果角度 > 180代表往上抬頭 需要把360減回去
                     float desiredPitch = desiredEuler.x > 180f ? desiredEuler.x - 360 : desiredEuler.x;
 
-
                     float damping = 1f - Mathf.Exp(-lockOnYawSmoothSpeed * Time.unscaledDeltaTime);
+                    
                     // 水平偏航角平滑跟隨：
                     // 1. LerpAngle 自動走最短圓弧路徑（解決 359° 跨過 0° 時鏡頭倒轉 360° 的問題）
                     // 2. 1 - Exp(-speed * unscaledDeltaTime) 為標準幀率無關指數阻尼公式，
