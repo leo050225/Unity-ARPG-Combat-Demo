@@ -14,7 +14,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: Unity.Addressables.Editor::UnityEditor.AddressableAssets.Settings.AddressableAssetGroup
   m_GroupName: VFX
   m_GUID: 32cfad80bdf6c6e4cbb4915c22ebedf6
-  m_SerializeEntries: []
+  m_SerializeEntries:
+  - m_GUID: c44b14a36e6c98744adc18a1ccbe1a61
+    m_Address: Vfx_HitSpark_Test
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
   m_ReadOnly: 0
   m_Settings: {fileID: 11400000, guid: d9406539fcb3b5e40902fbeb6657e66c, type: 2}
   m_SchemaSet:

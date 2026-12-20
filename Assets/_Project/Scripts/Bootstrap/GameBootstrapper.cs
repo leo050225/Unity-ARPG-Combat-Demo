@@ -84,6 +84,7 @@ namespace Project.Bootstrap
 
             EventBus.ClearAll();
             ObjectPoolMgr?.ClearAll();
+            ObjectPoolMgr.SetActiveInstance(null);
             ResourceMgr.ReleaseSceneAssets();
 
         }
@@ -109,6 +110,7 @@ namespace Project.Bootstrap
             
             // 物件池初始化
             ObjectPoolMgr = new ObjectPoolMgr(ResourceMgr, poolRootGo.transform);
+            ObjectPoolMgr.SetActiveInstance(ObjectPoolMgr);
 
             // 初始化 模擬核心
             Simulation = new GameSimulation

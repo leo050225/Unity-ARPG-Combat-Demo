@@ -9,6 +9,8 @@ namespace Project.Simulation.Player
         Dodge = 1,      // 閃避
         BasicAttack = 2,// 普攻
         SpeciaSkill = 3,// 技能
+        Skill2 = 4,
+        ExSpecial = 5,
     }
 
     /// <summary>

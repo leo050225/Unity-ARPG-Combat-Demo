@@ -43,6 +43,10 @@ namespace Project.Core.Pool
         // 使用 int 型別的 GetInstanceID() 當鍵，讓 Despawn(go) 達到 O(1) 查找、0 GC 且呼叫端不必記住 Key。
         private readonly Dictionary<EntityId,string> _instanceToKey = new Dictionary<EntityId, string>();
 
+        public static ObjectPoolMgr Active {get; private set;}
+
+        public static void SetActiveInstance(ObjectPoolMgr instance) => Active = instance;
+
         public ObjectPoolMgr(IResourceMgr resourceMgr, Transform poolRoot)
         {
             _resourceMgr = resourceMgr ?? throw new ArgumentNullException(nameof(resourceMgr));
@@ -69,7 +73,7 @@ namespace Project.Core.Pool
         }
 
         /// <summary>
-        /// 同步取出實例
+        /// 從物件池非同步取出一個實例
         /// </summary>
         public async Task<GameObject> SpawnAsync(
             string assetKey,
@@ -80,6 +84,22 @@ namespace Project.Core.Pool
         {
             PoolBucket bucket = await GetOrCreateBucketAsync(assetKey, cancellationToken);
             if(bucket == null) return null;
+
+            return SpawnInternal(bucket, position, rotation, parent);
+        }
+        
+        public GameObject SpawnPrewarmed(
+            String assetKey,
+            Vector3 position,
+            Quaternion rotation,
+            Transform parent = null
+        )
+        {
+            if(!_buckets.TryGetValue(assetKey, out PoolBucket bucket))
+            {
+                Debug.LogError($"[ObjectPoolMgr] 嘗試同步取出未預熱的資源 Key={assetKey}，請先執行 PrewarmAsync。");
+                return null;
+            }
 
             return SpawnInternal(bucket, position, rotation, parent);
         }
