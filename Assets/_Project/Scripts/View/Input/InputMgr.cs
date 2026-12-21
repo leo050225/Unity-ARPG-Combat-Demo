@@ -28,6 +28,11 @@ namespace Project.View.Input
         private InputAction _lookAction;
         private InputAction _dodgeAction;
         private InputAction _lockOnAction;
+        private InputAction _basicAttackAction;
+        private InputAction _skill1Action;
+        private InputAction _skill2Action;
+        private InputAction _exSpecialAciton;
+        private InputAction _swichClassAction;
 
         // === 250ms 雙擊 W 偵測狀態 ===
         // 初始值設為 -10f（遠小於遊戲剛啟動的 0 秒），
@@ -43,6 +48,13 @@ namespace Project.View.Input
         public bool DodgePressedThisFrame => _dodgeAction != null && _dodgeAction.WasPressedThisFrame();    // 本幀剛按下Shift邊緣觸發事件
         public bool LockOnPressedThisFrame => _lockOnAction != null && _lockOnAction.WasPressedThisFrame();   // 本幀剛按下滑鼠中邊緣觸發事件
         public bool IsDoubleTapWprintHeld => _isDoubleTapRun;
+
+        public bool BasicAttackPressedThieFrame => _basicAttackAction != null &&_basicAttackAction.WasPressedThisFrame();
+        public bool Skill1PressedThisFrame => _skill1Action != null && _skill1Action.WasPressedThisFrame();
+        public bool Skill2PressedThisFrame => _skill2Action != null && _skill2Action.WasPressedThisFrame();
+        public bool ExSpecialPressedThisFrame => _exSpecialAciton != null && _exSpecialAciton.WasPressedThisFrame();
+        public bool SwitchClassPressedThisFrame => _swichClassAction != null && _swichClassAction.WasPressedThisFrame();
+
 
         private void Awake()
         {
@@ -61,6 +73,12 @@ namespace Project.View.Input
             _lookAction = _gameplayMap.FindAction("Look", throwIfNotFound: true);
             _dodgeAction = _gameplayMap.FindAction("Dodge", throwIfNotFound: true);
             _lockOnAction = _gameplayMap.FindAction("LockOn", throwIfNotFound: true);
+
+            _basicAttackAction = _gameplayMap.FindAction("BasicAttack", throwIfNotFound: false);
+            _skill1Action = _gameplayMap.FindAction("Skill1", throwIfNotFound: false);
+            _skill2Action = _gameplayMap.FindAction("Skill2", throwIfNotFound: false);
+            _exSpecialAciton = _gameplayMap.FindAction("ExSpecial", throwIfNotFound: false);
+            _swichClassAction = _gameplayMap.FindAction("SwitchClass", throwIfNotFound: false);
         }
 
         private void OnEnable()

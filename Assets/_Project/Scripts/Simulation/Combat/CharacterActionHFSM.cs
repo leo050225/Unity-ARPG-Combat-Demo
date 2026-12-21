@@ -5,6 +5,7 @@ using Project.Core.Combat;
 using Project.Core.Events;
 using Project.Simulation.Player;
 using UnityEditor;
+using UnityEditor.Overlays;
 using UnityEngine;
 using UnityEngine.TextCore.Text;
 
@@ -78,20 +79,11 @@ namespace Project.Simulation.Combat
         public int SkillElapsedTicks {get; private set;}
         public SkillTimelineTicks CurrentTimeline {get; private set;}
 
-        /// <summary>
-        /// 是否正在執行不可隨意走動的招式動作（供移動層與動畫層查詢）
-        /// </summary>
         public bool IsInSkillAction => CurrentSkill != null;
 
-        /// <summary>
-        /// 處於 OnField_Residual（合軸殘留）或招式無敵幀區間時一律受擊無敵
-        /// </summary>
         public bool IsInvincible => Presensce == CharacterPresenceState.OnField_Residual || 
                 (CurrentSkill != null && CurrentTimeline.IsInvincibleAt(SkillElapsedTicks));
 
-        /// <summary>
-        /// 當前招式進度（0~1），供 Day 11–12 採樣 AnimationCurve 位移曲線
-        /// </summary>
         public float NormalizedSkillTime =>
             CurrentSkill != null && CurrentTimeline.TotalTicks > 0
                 ? Mathf.Clamp01((float)SkillElapsedTicks / CurrentTimeline.TotalTicks)
@@ -151,7 +143,6 @@ namespace Project.Simulation.Combat
         /// </summary>
         public void BindDefaultSkills(SkillConfig basicStart, SkillConfig speciaSkill)
         {
-            
             _defaultBasicStart = basicStart;
             _defaultExSpecial = speciaSkill;
         }
@@ -190,9 +181,8 @@ namespace Project.Simulation.Combat
             _inputBuffer.Push(action, currentTick);
         }
 
-        /// <summary>
-        /// 被閃避等高優先級動作中斷目前招式時呼叫
-        /// </summary>
+        public void ClearInputBuffer() => _inputBuffer.Clear();
+
         public void CancelCurrentSkillTo(ActionStateId externalState)
         {
             CurrentSkill = null;
@@ -255,8 +245,71 @@ namespace Project.Simulation.Combat
             }
 
             // 4. 處理三步驟防卡牆瞬移（於進入 Active 首 Tick 觸發瞬移並廣播 EvadeSuccessEvent）
+            if(CurrentSkill.movementType == SkillMovementType.SafeTeleport &&
+                CurrentPhase == SkillPhase.Active &&
+                !_hasTeleportedThisSkill)
+            {
+                _hasTeleportedThisSkill = true;
+                Vector3 safePos = _warpSolver.SolveSafeTeleport(casterGroundPos, CurrentSkill.teleportDistance);
+                result.TriggerTeleport = true;
+                result.TeleportPosition = safePos;
 
-            
+                EventBus.Publish(new EvadeSuccessEvent(CharacterEntityId, safePos));
+
+                // 瞬移落地點即時執行一次判定（若該招設有震盪波等判定區）
+                casterGroundPos = safePos;
+            }
+            else if(CurrentSkill.movementType != SkillMovementType.SafeTeleport)
+            {
+                // 位移曲線與 EX 飛踢防穿柱步進
+                float nextNorm = CurrentTimeline.TotalTicks > 0
+                    ? (float)(SkillElapsedTicks + 1) / CurrentTimeline.TotalTicks
+                    : 1f;
+                result.HorizontalDisplacement = _warpSolver.EvaluateStep(CurrentSkill, casterGroundPos, nextNorm);
+            }
+
+            // 5. Active 判定期：執行 0 GC 幾何掃描
+            if(CurrentPhase == SkillPhase.Active && CurrentSkill.hitShape != HitShapeType.None)
+            {
+                Vector3 scanForward = result.HasRotationOverride
+                    ? (result.OverrideRotation * Vector3.forward)
+                    : desiredForwardXZ;
+                ExecuteActiveHitScan(casterGroundPos, scanForward, _baseAttackPower,combatTargets);
+            }
+
+            // 6. Branch / Recovery 階段：消費 CancelTags 派生與後搖移動取消
+            if(Presensce == CharacterPresenceState.OnField_Controlled)
+            {
+                if(CurrentPhase == SkillPhase.Branch)
+                {
+                    if(TryConsumeCancel(
+                            currentTick, CurrentSkill.branchCancelTags, hasMoveInput, canDodgeNow,
+                            casterGroundPos, desiredForwardXZ, lockedTarget, combatTargets, ref result
+                    ))
+                    {
+                        return result;
+                    }
+                }
+                else if(CurrentPhase == SkillPhase.Recovery)
+                {
+                    if(TryConsumeCancel(
+                        currentTick, CurrentSkill.recoveryCancelTags, hasMoveInput, canDodgeNow,
+                        casterGroundPos, desiredForwardXZ, lockedTarget, combatTargets, ref result
+                    ))
+                    {
+                        return result;
+                    }
+                }
+            }
+
+            // 7. 推進 Tick，檢查收招
+            SkillElapsedTicks++;
+            if(SkillElapsedTicks >= CurrentTimeline.TotalTicks)
+            {
+                FinishCurrentSkill();
+            }
+
+            return result;
         }
 
         private void TryConsumeStartFromLocomotion(

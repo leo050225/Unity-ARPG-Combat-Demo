@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using Project.Core.Combat;
 using Project.Core.Events;
 using Project.Simulation.Combat;
 using UnityEngine;
@@ -6,7 +8,7 @@ using UnityEngine;
 namespace Project.Simulation.Player
 {
     /// <summary>
-    /// 紀錄每幀玩家操作
+    /// 每幀由 View 層打包餵入 60Hz 模擬核心的 0 GC 輸入包裹
     /// </summary>
     public struct PlayerInputFrame
     {
@@ -16,6 +18,12 @@ namespace Project.Simulation.Player
         public bool IsShiftHeld;            // 長按 Shift 閃避後奔跑
         public bool IsDoubleTapRunHeld;  // 雙擊 W 後持續按住的跑步
         public bool DodgePressed;           // 本幀按下 Shift 閃避
+
+        // Phase 2 戰鬥按鍵邊緣觸發
+        public bool BasicAttackPressed;
+        public bool Skill1Pressed;
+        public bool SkillP2ressed;
+        public bool ExSpecialPressed;
     }
 
     /// <summary>
@@ -43,107 +51,95 @@ namespace Project.Simulation.Player
         private const float Gravity = -25f;     // 重力加速度
         private const float TurnSpeedDeg = 720f;// 角色轉身速度
 
-        // 雙段閃避規格（秒數驅動，換算為 60Hz Tick）
-        private const float DodgeDurationSec = 0.28f;       // 閃避總持續時間
-        private const float DodgeInvincibleSec = 0.22f;     // 閃避無敵幀長度 略小於閃避時間露出破綻
-        private const float DoubleDodgeCooldownSec = 0.8f;  // 連續閃避 2 次後的強制冷卻時間
-        private const float DodgeChainResetSec = 1.0f;      // 閃避後 判斷 第 2 次閃避的時間
-
-        // 預先換算好的 Tick 常數，避免在 60Hz 熱迴圈內重複做浮點乘法
-        private readonly int _dodgeDurationTicks;       // 閃避時間的Tick
-        private readonly int _dodgeInvincibleTicks;     // 閃避無敵時間的Tick
-        private readonly int _doubleDodgeCooldownTicks; // 連續閃避2次強制冷卻的Tick
-        private readonly int _dodgeChainResetTicks;     // 判斷第 2 次閃避時間的Tick
+        private const int DodgeDurationTicks = 16;
+        private const int DodgeInvincibleTicks = 12;
+        private const int DodgeCooldownTicks = 48;
+        private const int MaxConsecutiveDodges = 2;
 
         // 子模組
         private readonly ICharaterMover _mover;             // 負責 真去移動角色
         private readonly TargetLockSystem _lockSystem;      // 負責 鎖定敵人
-        private readonly PlayerInputBuffer _inputBuffer;    // 負責 預輸入暫存
+        private readonly CharacterActionHFSM _actionHfsm;
 
-        // 區域狀態 與 按鍵輸入資料 的暫存
-        private WorldZoneType _currentZone = WorldZoneType.Lobby;   // 角色目前所在區域
-        private PlayerInputFrame _latestInput;                      // 畫面最新一幀的按鍵輸入資料
-        private bool _pendingDodgeEdge;                             // 玩家是否按下閃避
+        private IReadOnlyList<ICombatTarget> _combatTargets;
+
+        private PlayerInputFrame _latestInput;
+
+        // 高刷螢幕（144Hz / 240Hz）可能出現單幀 0 Tick，對所有邊緣按鍵採 OR 鎖存防止吃鍵
+        private bool _pendingDodgeEdge;
+        private bool _pendingBasicEdge;
+        private bool _pendingSkill1Edge;
+        private bool _pendingSkill2Edge;
+        private bool _pendingExEdge;
+
         
-        // 角色目前狀態
-        private BasicActionState _state = BasicActionState.Idle;    // 角色動作狀態
-        private float _verticalVelocity;                            // 角色上下速度
-        private Vector3 _dodgeDirection;                            // 閃避方向
-        private int _dodgeEndTick;                                  // 閃避狀態有多久時間Tick
-        private int _consecutiveDodgeCount;                         // 目前閃避次數
-        private int _lastDodgeStartTick = -9999;                    // 上次閃避是第幾個Tick
+        private float _verticalVelocity;
+        private Vector3 _dodgeDirXZ = Vector3.forward;
+        private int _dodgeRemainingTicks;
+        private int _dodgeChargesUsed;
+        private int _dodgeCooldownEndTick = -1;
+        private int _dodgeInvincibleUntilTick = -1;
+
+        public WorldZoneType CurrentZone {get; private set;} = WorldZoneType.Lobby;
+        public BasicActionState CurrentState {get; private set;} = BasicActionState.Idle;
+        public CharacterActionHFSM ActionHfsm => _actionHfsm;
 
         // 移動用快取
         public Vector3 PrevPosition {get; private set;}
         public Vector3 CurrPosition {get; private set;}
         public Quaternion PrevRotation {get; private set;}
         public Quaternion CurrRotation {get; private set;}
+        public bool SkipInterpolationThisFrame {get; private set;}
+        public Vector2 AnimMoveLocal {get; private set;}
 
-        // 是否是瞬移移動
-        public bool SkipInterpolationThisFrame {get; set;}
+        public bool IsInvincible(int currentTick) =>
+            currentTick <= _dodgeInvincibleUntilTick || _actionHfsm.IsInvincible;
 
-        // Animator用參數
-        public Vector2 AnimMoveLocal {get; private set;}    // 動畫移動數值
-        public BasicActionState CurrentState => _state;     // 當前動作狀態
-
-        // 對外暴露當前區域，讓 PlayerViewController 進行中鍵鎖定時可傳入真實區域（禁止在 Lobby 鎖定）
-        public WorldZoneType CurrentZone => _currentZone;
-
-        public int InvincibleUntilTick {get; private set;} = -1;    // 無敵到第幾個Tick
-        public int NextDodgeAllowedTick {get; private set;}         // 下次允許閃避的Tick
-        public bool IsInvincible(int currTick) => currTick <= InvincibleUntilTick; // 是否為無敵狀態
-
-        public PlayerLocomotionSim(ICharaterMover mover, TargetLockSystem lockSystem)
+        public PlayerLocomotionSim(
+            ICharaterMover mover,
+            TargetLockSystem lockSystem,
+            int characterEntityId = 1
+        )
         {
             _mover = mover;
             _lockSystem = lockSystem;
-            _inputBuffer = new PlayerInputBuffer(0.15f);
+            _actionHfsm = new CharacterActionHFSM(characterEntityId, inputBufferSconds: 0.15f);
 
-            // 秒數轉Tick
-            _dodgeDurationTicks= Mathf.RoundToInt(DodgeDurationSec * GameSimulation.TickRate);
-            _dodgeInvincibleTicks = Mathf.RoundToInt(DodgeInvincibleSec * GameSimulation.TickRate);
-            _doubleDodgeCooldownTicks = Mathf.RoundToInt(DoubleDodgeCooldownSec * GameSimulation.TickRate);
-            _dodgeChainResetTicks = Mathf.RoundToInt(DodgeChainResetSec * GameSimulation.TickRate);
-
-            // 刷新一開始的位置 避免第一幀亂飛
-            SyncTransformSnapshot();
+            PrevPosition = CurrPosition = _mover.Position;
+            PrevRotation = CurrRotation = _mover.Rotation;
         }
 
-        /// <summary>
-        /// 每幀呼叫 更新玩家按鍵輸入 並紀錄是否輸入閃避
-        /// </summary>
+        public void BindLodout(CharacterLoaddoutConfig loadout) => _actionHfsm.BindLoadout(loadout);
+        public void SetCombatTargets(IReadOnlyList<ICombatTarget> targets) => _combatTargets = targets;
+        public void ConfigureCollisionMasks(LayerMask obstacleMask, LayerMask groundMask) =>
+            _actionHfsm.ConfigureCollisionMasks(obstacleMask, groundMask);
+
+        
         public void SetInput(in PlayerInputFrame input)
         {
-            _latestInput = input; // 更新玩家輸入
-
-            // 是否有觸發閃避 有的話紀錄
-            if(input.DodgePressed)
-            {
-                _pendingDodgeEdge = true;
-            }
+            _latestInput = input;
+            if(input.DodgePressed) _pendingDodgeEdge = true;
+            if(input.BasicAttackPressed) _pendingBasicEdge = true;
+            if(input.Skill1Pressed) _pendingSkill1Edge = true;
+            if(input.SkillP2ressed) _pendingSkill2Edge = true;
+            if(input.ExSpecialPressed) _pendingExEdge = true;
         }
 
-        /// <summary>
-        /// 進入 安全區或戰鬥區的呼叫
-        /// </summary>
+        
         public void SetZone(WorldZoneType zone)
         {
-            if(_currentZone == zone) return;
-            _currentZone = zone;
-            
+            if(CurrentZone == zone) return;
+            CurrentZone = zone;
+
             if(zone == WorldZoneType.Lobby)
             {
-                _lockSystem.ClearLock(); // 強制解除鎖定
-                _inputBuffer.Clear();    // 清空預輸入
-
-                // 如果用閃避進入安全區 切換成站立
-                if(_state == BasicActionState.Dodge)
-                {
-                    ChangeState(BasicActionState.Idle);
-                }
+                _lockSystem?.ClearLock();
+                _actionHfsm.CancelCurrentSkillTo(ActionStateId.Idle);
+                _actionHfsm.ClearInputBuffer();
+                _dodgeRemainingTicks = 0;
+                
             }
 
-            // 廣播 換區事件
             EventBus.Publish(new ZoneChangeEvent(zone));
         }
         
@@ -173,239 +169,259 @@ namespace Project.Simulation.Player
         /// 核心
         /// 計算移動
         /// </summary>
-        public void OnFixedTick(int currentTick, float dt)
+        public void OnFixedTick(int currentTick, float fixedeDeltaTime)
         {
-            // 1. 確認當前鎖定狀態是否合法
-            _lockSystem.ValidateLock(_mover.Position, _currentZone);
+            // 1. 將高刷鎖存的邊緣按鍵按優先級寫入 150ms 緩衝（先清鎖存旗標）
+            FlushLatchedInputsToBuffer(currentTick);
 
-            // 2. 檢查當前幀是否有閃避
-            if(_pendingDodgeEdge)
+            // 2. 校驗中鍵鎖定合法性（25m 自動解鎖／進 Lobby 解鎖）
+            _lockSystem?.ValidateLock(_mover.Position, CurrentZone);
+
+            // 3. 計算相機相對世界移動方向
+            Vector3 moveDirWorld = ComputeWorldMoveDir();
+            bool hasMoveInput = moveDirWorld.sqrMagnitude > 0.001f;
+            bool canDodgeNow = CurrentZone == WorldZoneType.Battle && CanStartDodge(currentTick);
+
+            // 4. 正在閃避中：跑完雙段閃避位移
+            if(_dodgeRemainingTicks > 0)
             {
-                _pendingDodgeEdge = false;
-                // 戰鬥區才使閃避生效
-                if(_currentZone == WorldZoneType.Battle)
-                {
-                    // 寫入預輸入
-                    _inputBuffer.Push(BufferedActionType.Dodge, currentTick);
-                }
-            }
-
-            // 3. 依攝影機朝向 計算WASD的移動方向 W只會往攝影機前方移動 D向攝影機右邊移動
-            Vector3 moveDir = (_latestInput.CameraForwardXZ * _latestInput.MoveInput.y)
-                            + (_latestInput.CameraRightXZ * _latestInput.MoveInput.x);
-            bool hasMoveInput = moveDir.sqrMagnitude > 0.01f;
-            if(hasMoveInput)
-            {
-                // 長度變為 1
-                moveDir.Normalize(); // 斜著按 W+D 時才不會跑得比直走快
-            }
-
-            // Step 4 與 Step 5 的閃避到期／連閃判斷順序：
-            // 先檢查當前閃避是否於本 Tick 到期；若玩家已預輸入第 2 閃則直接無縫銜接，
-            // 徹底解決原版「到期當幀多衝 1 Tick 位移」與「兩段連閃間閃回 Idle/Walk 1 幀」的手感問題
-            bool dodgeJustEnded = _state == BasicActionState.Dodge && currentTick >= _dodgeEndTick;
-
-            bool canStartDodge = (_state != BasicActionState.Dodge || dodgeJustEnded)
-                              && _currentZone == WorldZoneType.Battle
-                              && currentTick >= NextDodgeAllowedTick;
-
-            // 4. 動作優先級判定——閃避 判斷是否觸發閃避
-            if (canStartDodge && _inputBuffer.TryConsume(BufferedActionType.Dodge, currentTick))
-            {
-                StartDodge(currentTick, hasMoveInput ? moveDir : _mover.Rotation * Vector3.forward);
-                dodgeJustEnded = false;
-            }
-            else if (dodgeJustEnded)
-            {
-                if (hasMoveInput && (_latestInput.IsShiftHeld || _latestInput.IsDoubleTapRunHeld))
-                {
-                    ChangeState(BasicActionState.Run);
-                }
-                else
-                {
-                    ChangeState(hasMoveInput ? BasicActionState.Walk : BasicActionState.Idle);
-                }
-            }
-            // 5. 計算這一步 水平移速
-            Vector3 horizontalVelocity = Vector3.zero;
-
-            // 是否正在閃避
-            if(_state == BasicActionState.Dodge)
-            {
-                // 向閃避方向高速位移
-                horizontalVelocity = _dodgeDirection * DodgeSpeed;
-                // 角色身體轉向閃避方向
-                _mover.SetRotation(Quaternion.LookRotation(_dodgeDirection, Vector3.up));
-                // 給動畫向前數值
-                AnimMoveLocal = new Vector2(0f, 1f);
-            }
-            // 如果沒在閃避
-            else
-            {
-                // 非閃避狀態：執行一般待機、自由移動、疾跑或鎖定 2D 橫移
-                UpdateLocomotion(hasMoveInput, moveDir, dt, out horizontalVelocity);
-            }
-
-            // 6. 計算重力
-            // 踩在地上 給予一個向下力 讓腳貼緊地板
-            if(_mover.IsGrounded && _verticalVelocity < 0f)
-            {
-                _verticalVelocity = -2f;
-            }
-            // 在空中 給予重力加速度
-            else
-            {
-                _verticalVelocity += Gravity * dt;
-            }
-
-            // 把水平力 和 重力上下速度 合併
-            Vector3 motion = (horizontalVelocity + Vector3.up * _verticalVelocity) * dt;
-            
-            // 用物理元件更新角色移動
-            _mover.Move(motion);
-
-            // 7. 更新Position和Rotation
-            CurrPosition = _mover.Position;
-            CurrRotation = _mover.Rotation;
-        }
-
-        /// <summary>
-        /// 開始閃避
-        /// </summary>
-        private void StartDodge(int currentTick, Vector3 direction)
-        {
-            // 清除上下高度
-            direction.y = 0f; 
-
-            // 方向否有效 和 方向正規化
-            _dodgeDirection = direction.sqrMagnitude > 0.001f ? direction.normalized : Vector3.forward;
-
-            // 如果閃避距離上次超過 1 秒 清空閃避次數
-            if(currentTick - _lastDodgeStartTick > _dodgeChainResetTicks)
-            {
-                _consecutiveDodgeCount = 0;
-            }
-
-            _consecutiveDodgeCount++;
-
-            _lastDodgeStartTick = currentTick;                          // 閃避開始時間
-            _dodgeEndTick = currentTick + _dodgeDurationTicks;          // 閃避結束時間
-            InvincibleUntilTick = currentTick + _dodgeInvincibleTicks;  // 無敵結束時間
-
-            // 第二次閃避
-            if(_consecutiveDodgeCount >= 2)
-            {
-                // 更新下一次允許閃避時間 和 清空閃避次數
-                NextDodgeAllowedTick = _dodgeEndTick + _doubleDodgeCooldownTicks;
-                _consecutiveDodgeCount = 0;
-            }
-            //  第一次閃避 等待第一次閃避時間結束就能閃避第二下
-            else
-            {
-                NextDodgeAllowedTick = _dodgeEndTick;
-            }
-
-            // 即使由第 1 閃無縫銜接第 2 閃也顯式廣播一次事件，讓表現層能重播閃避音效與動畫
-            BasicActionState prev = _state;
-            _state = BasicActionState.Dodge;
-            EventBus.Publish(new PlayerActionStateChangedEvent(prev, BasicActionState.Dodge));
-        }
-
-        /// <summary>
-        /// 處理非閃避狀態下的角色動作
-        /// </summary>
-        private void UpdateLocomotion(bool hasMoveInput, Vector3 moveDir, float dt, out Vector3 velocity)
-        {
-            // 沒有輸入 更新成站立
-            if(!hasMoveInput)
-            {
-                velocity = Vector3.zero;
-                AnimMoveLocal = Vector2.zero;
-
-                // 如果有鎖定敵人 身體會慢慢轉向敵人
-                if(_lockSystem.HasTarget)
-                {
-                    FaceTargetSmooth(_lockSystem.CurrentTarget.LockPointPosition, dt);
-                }
-
-                ChangeState(BasicActionState.Idle);
+                TickDodge(currentTick, fixedeDeltaTime, moveDirWorld, hasMoveInput);
+                SyncTransformSnapshot();
                 return;
             }
 
-            // 判斷是否為奔跑狀態
+            // 5. 推進第三層戰鬥 HFSM（處理起手、招式時間軸、Motion Warping、瞬移與取消）
+            Vector3 desiredSkillForward = hasMoveInput ? moveDirWorld : (_mover.Rotation * Vector3.forward);
+            SkillTickResult skillResult = _actionHfsm.Tick(
+                currentTick,
+                CurrentZone,
+                hasMoveInput,
+                canDodgeNow,
+                _mover.Position,
+                desiredSkillForward,
+                _lockSystem?.CurrentTarget,
+                _combatTargets
+            );
+
+            // 5a. 透過預輸入或取消觸發 0ms 瞬發閃避
+            if(skillResult.TriggeredDodge && canDodgeNow)
+            {
+                StartDodge(currentTick, moveDirWorld, hasMoveInput);
+                TickDodge(currentTick, fixedeDeltaTime, moveDirWorld, hasMoveInput);
+                SyncTransformSnapshot();
+                return;
+            }
+
+            // 5b. 拳系三步驟防卡牆瞬移（強制標記 SkipInterpolation 防拉影）
+            if(skillResult.TriggerTeleport)
+            {
+                Quaternion targetRot = skillResult.HasRotationOverride ? skillResult.OverrideRotation : _mover.Rotation;
+                TeleportTo(skillResult.TeleportPosition, targetRot);
+                AnimMoveLocal = Vector2.zero;
+                return;
+            }
+
+            // 5c. 招式播映中：套用曲線位移／朝向對齊與重力，鎖定一般走路
+            if(_actionHfsm.IsInSkillAction)
+            {
+                if(skillResult.HasRotationOverride)
+                {
+                    _mover.SetRotation(skillResult.OverrideRotation);
+                }
+
+                ApplyGravity(fixedeDeltaTime);
+                Vector3 motion = skillResult.HorizontalDisplacement + new Vector3(0f, _verticalVelocity * fixedeDeltaTime, 0f);
+                _mover.Move(motion);
+
+                AnimMoveLocal = Vector2.zero;
+                SetBasicState(BasicActionState.Idle);
+                SyncTransformSnapshot();
+                return;
+            }
+
+            // 6. 一般 3C 移動／疾跑／鎖定 2D 橫移（Phase 1 完整手感）
+            TickLocomotion(fixedeDeltaTime, moveDirWorld, hasMoveInput);
+            SyncTransformSnapshot();
+        }
+
+        private void FlushLatchedInputsToBuffer(int currentTick)
+        {
+            if(_pendingDodgeEdge)
+            {
+                _actionHfsm.PushInput(BufferedActionType.Dodge, currentTick, CurrentZone);
+            }
+            else if(_pendingExEdge)
+            {
+                _actionHfsm.PushInput(BufferedActionType.ExSpecial, currentTick, CurrentZone);
+            }
+            else if(_pendingSkill2Edge)
+            {
+                _actionHfsm.PushInput(BufferedActionType.Skill2, currentTick, CurrentZone);
+            }
+            else if(_pendingSkill1Edge)
+            {
+                _actionHfsm.PushInput(BufferedActionType.SpeciaSkill, currentTick, CurrentZone);
+            }
+            else if(_pendingBasicEdge)
+            {
+                _actionHfsm.PushInput(BufferedActionType.BasicAttack, currentTick, CurrentZone);
+            }
+
+            _pendingDodgeEdge = false;
+            _pendingBasicEdge = false;
+            _pendingExEdge = false;
+            _pendingSkill1Edge = false;
+            _pendingSkill2Edge = false;
+        }
+
+        private bool CanStartDodge(int currentTick)
+        {
+            if(currentTick < _dodgeCooldownEndTick) return false;
+            if(_dodgeChargesUsed >= MaxConsecutiveDodges)
+            {
+                _dodgeChargesUsed = 0;
+            }
+            return true;
+        }
+
+        private void StartDodge(int currentTick, Vector3 moveDirWorld, bool hasMoveInput)
+        {
+            _actionHfsm.CancelCurrentSkillTo(ActionStateId.Dodge);
+
+            _dodgeDirXZ = hasMoveInput ? moveDirWorld : (_mover.Rotation * Vector3.forward);
+            _dodgeDirXZ.y = 0f;
+            if(_dodgeDirXZ.sqrMagnitude < 0.001f) _dodgeDirXZ = Vector3.forward;
+            _dodgeDirXZ.Normalize();
+
+            _mover.SetRotation(Quaternion.LookRotation(_dodgeDirXZ, Vector3.up));
+            _dodgeRemainingTicks = DodgeCooldownTicks;
+            _dodgeInvincibleUntilTick = currentTick + DodgeInvincibleTicks;
+
+            _dodgeChargesUsed++;
+            if(_dodgeChargesUsed >= MaxConsecutiveDodges)
+            {
+                _dodgeCooldownEndTick = currentTick + DodgeDurationTicks + DodgeCooldownTicks;
+            }
+
+            SetBasicState(BasicActionState.Dodge, forceBroadcast: true);
+        }
+
+        private void TickDodge(int currentTick, float dt, Vector3 moveDirWorld, bool hasMoveInput)
+        {
+            ApplyGravity(dt);
+            Vector3 motion = _dodgeDirXZ * (DodgeSpeed * dt) + new Vector3(0f, _verticalVelocity * dt, 0f);
+            _mover.Move(motion);
+            AnimMoveLocal = new Vector2(0f, 2f);
+
+            _dodgeRemainingTicks--;
+            if(_dodgeRemainingTicks <= 0)
+            {
+                if(hasMoveInput && _latestInput.IsShiftHeld)
+                {
+                    SetBasicState(BasicActionState.Run);
+                }
+                else
+                {
+                    SetBasicState(hasMoveInput ? BasicActionState.Walk : BasicActionState.Idle);
+                }
+            }
+        }
+
+        private void TickLocomotion(float dt, Vector3 moveDirWorld, bool hasMvoeInput)
+        {
+            if(!hasMvoeInput)
+            {
+                ApplyGravity(dt);
+                _mover.Move(new Vector3(0f, _verticalVelocity * dt, 0f));
+
+                if(_lockSystem != null && _lockSystem.HasTarget)
+                {
+                    FaceTowardsTarget(_lockSystem.CurrentTarget.LockPointPosition, dt);
+                }
+
+                AnimMoveLocal = Vector2.zero;
+                SetBasicState(BasicActionState.Idle);
+                return;
+            }
+
             bool isRunning = _latestInput.IsShiftHeld || _latestInput.IsDoubleTapRunHeld;
             float speed = isRunning ? RunSpeed : WalkSpeed;
-            velocity = moveDir * speed; // 計算水平移速
 
-            // 是否從靜止起步
-            bool startingFromIdle = _state == BasicActionState.Idle;
-
-            if(_lockSystem.HasTarget && !isRunning)
+            bool isLockedStrafe = !isRunning && _lockSystem != null && _lockSystem.HasTarget;
+            if(isLockedStrafe)
             {
-                FaceTargetSmooth(_lockSystem.CurrentTarget.LockPointPosition, dt);
-
-                // 世界座標方向 轉成相對 角色本身的朝向方向(為了動畫撥放)
-                Vector3 localDir = Quaternion.Inverse(_mover.Rotation) * moveDir;
+                FaceTowardsTarget(_lockSystem.CurrentTarget.LockPointPosition, dt);
+                Vector3 localDir = Quaternion.Inverse(_mover.Rotation) * moveDirWorld;
                 AnimMoveLocal = new Vector2(localDir.x, localDir.z);
-                ChangeState(BasicActionState.Walk);
             }
             else
             {
-                // 算出面向移動的方向
-                Quaternion targetRot = Quaternion.LookRotation(moveDir, Vector3.up);
-                
-                // 如果從靜止開始 直接轉過去
-                if(startingFromIdle)
+                Quaternion targetRot = Quaternion.LookRotation(moveDirWorld, Vector3.up);
+
+                if(CurrentState == BasicActionState.Idle)
                 {
                     _mover.SetRotation(targetRot);
                 }
-                // 如果正在移動 使用固定速度轉過去
                 else
                 {
                     _mover.SetRotation(Quaternion.RotateTowards(_mover.Rotation, targetRot, TurnSpeedDeg * dt));
                 }
-                
-                // 更新動畫
+
                 AnimMoveLocal = new Vector2(0f, isRunning ? 2f : 1f);
-                ChangeState(isRunning ? BasicActionState.Run : BasicActionState.Walk);
             }
+
+            ApplyGravity(dt);
+            Vector3 motion = moveDirWorld * (speed * dt) + new Vector3(0f, _verticalVelocity * dt, 0f);
+            _mover.Move(motion);
+
+            SetBasicState(isRunning ? BasicActionState.Run : BasicActionState.Walk);
         }
 
-        /// <summary>
-        /// 角色平滑轉向指定座標
-        /// </summary>
-        private void FaceTargetSmooth(Vector3 targetPos, float dt)
+        private Vector3 ComputeWorldMoveDir()
+        {
+            Vector2 input = _latestInput.MoveInput;
+            if(input.sqrMagnitude < 0.001f) return Vector2.zero;
+
+            Vector3 dir = _latestInput.CameraForwardXZ * input.y + _latestInput.CameraRightXZ * input.x;
+            dir.y = 0f;
+            float mag = dir.magnitude;
+            return mag > 0.001f ? dir / mag : Vector3.zero;
+        }
+
+        private void FaceTowardsTarget(Vector3 targetPos, float dt)
         {
             Vector3 toTarget = targetPos - _mover.Position;
             toTarget.y = 0f;
-            if(toTarget.sqrMagnitude < 0.001f) return;
+            if(toTarget.sqrMagnitude < 0.0001f) return;
 
-            Quaternion targetRot = Quaternion.LookRotation(toTarget.normalized, Vector3.up); // 正對敵人的角度
-            _mover.SetRotation(Quaternion.RotateTowards(_mover.Rotation, targetRot, TurnSpeedDeg * dt));// TurnSpeedDeg * dt 轉向速度
+            Quaternion lookRot = Quaternion.LookRotation(toTarget.normalized, Vector3.up);
+            _mover.SetRotation(Quaternion.RotateTowards(_mover.Rotation, lookRot, TurnSpeedDeg * dt));
         }
 
-        /// <summary>
-        /// 切換動作狀態
-        /// </summary>
-        /// <param name="next"></param>
-        private void ChangeState(BasicActionState next)
+        private void ApplyGravity(float dt)
         {
-            if(_state == next) return;
-
-            BasicActionState prev = _state;
-            _state = next;
-
-            // 廣播 角色動作切換
-            EventBus.Publish(new PlayerActionStateChangedEvent(prev, next));
+            if(_mover.IsGrounded && _verticalVelocity < 0f)
+            {
+                _verticalVelocity = -2f;
+            }
+            else
+            {
+                _verticalVelocity += Gravity * dt;
+            }
         }
 
-        /// <summary>
-        /// 更新Position和Rotation
-        /// </summary>
         private void SyncTransformSnapshot()
         {
             PrevPosition = CurrPosition = _mover.Position;
             PrevRotation = CurrRotation = _mover.Rotation;
+        }
+
+        private void SetBasicState(BasicActionState next, bool forceBroadcast = false)
+        {
+            if(!forceBroadcast && CurrentState == next) return;
+            BasicActionState prev = CurrentState;
+            CurrentState = next;
+            EventBus.Publish(new PlayerActionStateChangedEvent(prev, next));
         }
     }
 }
