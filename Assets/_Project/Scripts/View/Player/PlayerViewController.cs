@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using Project.Core.Combat;
 using Project.Core.Events;
 using Project.Simulation;
 using Project.Simulation.Combat;
@@ -18,53 +20,69 @@ namespace Project.View.Player
     [RequireComponent(typeof(CharacterController))]
     public sealed class PlayerViewController : MonoBehaviour, ICharaterMover
     {
-        [Header("初始區域")]
-        [SerializeField] private WorldZoneType initialZone = WorldZoneType.Lobby;
-
-        [Header("View層元件")]
-        [SerializeField] private InterpolatedTransformView visualView;          // 防抖插值腳本，負責讓 3D 模型平滑移動
-        [SerializeField] private InputMgr inputMgr;                             // 管理鍵盤滑鼠的 InputMgr
-        [SerializeField] private ThirdPersonCameraController cameraController;  // 主攝影機上的 ThirdPersonCameraController
-
-        [Header("Unity元件")]
-        [SerializeField] private Animator animator;
-        [SerializeField] private CharacterController _cc;
-
-        // C# 60Hz元件
-        private PlayerLocomotionSim _locSim;       // 控制玩家移動和動作核心
-        private TargetLockSystem _lockSystem;      // 索敵鎖定系統
-
-        // 場上 能被鎖定單位 清單
-        private readonly List<ILockableTarget> _lockCandidates = new List<ILockableTarget>();
-
-        public Vector3 Position => transform.position;
-        public Quaternion Rotation => transform.rotation;
-        public bool IsGrounded => _cc.isGrounded;
-
         // Animator參數
         public static readonly int HashMoveX = Animator.StringToHash("MoveX");
         public static readonly int HashMoveY = Animator.StringToHash("MoveY");
         private static readonly int HashIsDodging = Animator.StringToHash("IsDodging");
 
+        [Header("初始區域")]
+        [SerializeField] private WorldZoneType initialZone = WorldZoneType.Lobby;
+
+        [Header("元件參考")]
+        [SerializeField] private InterpolatedTransformView visualView;          
+        [SerializeField] private Animator animator;
+        [SerializeField] private InputMgr inputMgr;                            
+        [SerializeField] private ThirdPersonCameraController cameraController;
+
+        [Header("雙職招式配置（Tab 鍵於開發期切換測試拳／腿）")]
+        [SerializeField] private CharacterLoadoutConfig fistLoadout;
+        [SerializeField] private CharacterLoadoutConfig kickLoadout;
+
+        [Header("防卡牆/防穿柱物理圖層")]
+        [SerializeField] private LayerMask obstacleMask;
+        [SerializeField] private LayerMask groundMask;
+
+        private CharacterController _cc;
+        private PlayerLocomotionSim _sim;
+        private TargetLockSystem _lockSystem;
+        private bool _usingKickLoadout;
+        private Action<SkillStartedEvent> _onSkillStartedHandler;
+
+        // 場上 能被鎖定單位 清單
+        private readonly List<ILockableTarget> _lockCandidates = new List<ILockableTarget>();
+        private readonly List<ICombatTarget> _combatTargets = new List<ICombatTarget>();
+
+        public Vector3 Position => transform.position;
+        public Quaternion Rotation => transform.rotation;
+        public bool IsGrounded => _cc.isGrounded;
+
         private void Awake()
         {
             if(_cc == null) _cc = GetComponent<CharacterController>();
             _lockSystem = new TargetLockSystem(searchRadius: 18f, maxLockDistande: 25, halfConeAngleDeg: 60f);
-            _locSim = new PlayerLocomotionSim(this, _lockSystem);
+            _sim = new PlayerLocomotionSim(this, _lockSystem);
+            _sim.SetCombatTargets(_combatTargets);
+            _sim.ConfigureCollisionMasks(obstacleMask, groundMask);
+
+            _onSkillStartedHandler = OnSkillStarted;
+
+            ApplyActiveLoadout();
+        }
+
+        private void OnEnable()
+        {
+            EventBus.Subscribe(_onSkillStartedHandler);
         }
 
         private void Start()
         {
-            if (visualView == null) Debug.LogError("[PlayerViewController] visualView 未綁定！");
-            if (animator == null) Debug.LogError("[PlayerViewController] animator 未綁定！");
-
-            _locSim.SetZone(initialZone);
+            _sim.SetZone(initialZone);
 
             // 檢查全域的 60Hz 模擬核心是不是已經啟動好了
             if(GameSimulation.Active != null)
             {
                 // 把玩家大腦登記進去，讓模擬核心每秒固定叫它算 60 次邏輯
-                GameSimulation.Active.RegisterTickable(_locSim);
+                GameSimulation.Active.RegisterTickable(_sim);
                 // 解除暫停狀態，正式開始跑 60Hz 模擬
                 GameSimulation.Active.IsPaused = false;
             }
@@ -74,18 +92,30 @@ namespace Project.View.Player
             }
         }
 
+        private void OnDisable()
+        {
+            EventBus.Unsubscribe(_onSkillStartedHandler);
+        }
+
         private void OnDestroy()
         {
-            if(GameSimulation.Active != null && _locSim != null)
+            if(GameSimulation.Active != null && _sim != null)
             {
                 // 把自己從模擬核心移除，避免物件都消失了核心還在呼叫它導致報錯
-                GameSimulation.Active.UnregisterTickable(_locSim);
+                GameSimulation.Active.UnregisterTickable(_sim);
             }
         }
 
         private void Update()
         {
             if(inputMgr == null || cameraController == null) return;
+
+            // Day 11–12 雙職測試熱鍵（Tab）：即時切換近戰武者（拳系）與腿技戰士（踢擊）
+            if(inputMgr.SwitchClassPressedThisFrame)
+            {
+                _usingKickLoadout = !_usingKickLoadout;
+                ApplyActiveLoadout();
+            }
 
             // 如果這一幀玩家剛按下滑鼠中鍵
             if(inputMgr.LockOnPressedThisFrame)
@@ -95,7 +125,7 @@ namespace Project.View.Player
                     transform.position,
                     cameraController.ForwardXZ,
                     _lockCandidates,
-                    _locSim.CurrentZone
+                    _sim.CurrentZone
                 );
 
                 // 把鎖定結果同步告訴攝影機
@@ -110,10 +140,14 @@ namespace Project.View.Player
                 CameraRightXZ = cameraController.RightXZ,
                 IsShiftHeld = inputMgr.IsShiftHeld,
                 IsDoubleTapRunHeld = inputMgr.IsDoubleTapWprintHeld,
-                DodgePressed = inputMgr.DodgePressedThisFrame
+                DodgePressed = inputMgr.DodgePressedThisFrame,
+                BasicAttackPressed = inputMgr.BasicAttackPressedThieFrame,
+                Skill1Pressed = inputMgr.Skill1PressedThisFrame,
+                SkillP2ressed = inputMgr.Skill2PressedThisFrame,
+                ExSpecialPressed = inputMgr.ExSpecialPressedThisFrame,
             };
             // 把打包好的按鍵資訊給邏輯大腦
-            _locSim.SetInput(in frameInput);
+            _sim.SetInput(in frameInput);
         }
 
         private void LateUpdate()
@@ -126,46 +160,74 @@ namespace Project.View.Player
                 float alpha = GameSimulation.Active.InterpolationAlpha;
                 // 叫子物件的視覺模型套用平滑插值，解決 144Hz / 240Hz 螢幕畫面微抖動的問題
                 visualView.ApplyInterpolation(
-                    _locSim.PrevPosition,
-                    _locSim.CurrPosition,
-                    _locSim.PrevRotation,
-                    _locSim.CurrRotation,
+                    _sim.PrevPosition,
+                    _sim.CurrPosition,
+                    _sim.PrevRotation,
+                    _sim.CurrRotation,
                     alpha,
-                    _locSim.SkipInterpolationThisFrame
+                    _sim.SkipInterpolationThisFrame
                 );
                 // 本幀已經處理完瞬移開關了，立刻把它重設回 false，免得下一幀也跳過插值
-                _locSim.SkipInterpolationThisFrame = false;
+                _sim.SkipInterpolationThisFrame = false;
             }
 
             // 2. 如果有綁定動畫控制器，就把邏輯算出的動作狀態餵給 Animator
             if(animator != null)
             {
-                animator.SetFloat(HashMoveX, _locSim.AnimMoveLocal.x, 0.08f, Time.unscaledDeltaTime);
-                animator.SetFloat(HashMoveY, _locSim.AnimMoveLocal.y, 0.08f, Time.unscaledDeltaTime);
-                animator.SetBool(HashIsDodging, _locSim.CurrentState == BasicActionState.Dodge);
+                animator.SetFloat(HashMoveX, _sim.AnimMoveLocal.x, 0.08f, Time.unscaledDeltaTime);
+                animator.SetFloat(HashMoveY, _sim.AnimMoveLocal.y, 0.08f, Time.unscaledDeltaTime);
+                animator.SetBool(HashIsDodging, _sim.CurrentState == BasicActionState.Dodge);
             }
         }
 
         // 給外部（例如傳送門）呼叫：通知邏輯大腦玩家換到安全區還是戰鬥區
-        public void SetZone(WorldZoneType zone) => _locSim.SetZone(zone);
+        public void SetZone(WorldZoneType zone) => _sim.SetZone(zone);
         // 給外部（例如傳送門或瞬移技能）呼叫：把玩家直接傳送到指定位置與朝向（自動防拉影）
-        public void TeleportTo(Vector3 pos, Quaternion rot) => _locSim.TeleportTo(pos, rot);
+        public void TeleportTo(Vector3 pos, Quaternion rot) => _sim.TeleportTo(pos, rot);
 
         // 給場上的怪物或測試木樁呼叫：出生時把自己加進「可鎖定候選名單」
         public void RegisterLockCandidate(ILockableTarget target)
         {
-            if(target != null && !_lockCandidates.Contains(target))
+            if(target == null) return;
+            if(!_lockCandidates.Contains(target)) _lockCandidates.Add(target);
+            if(target is ICombatTarget combatTarget && !_combatTargets.Contains(combatTarget))
             {
-                _lockCandidates.Add(target);
+                _combatTargets.Add(combatTarget);
             }
         }
 
         // 給怪物死亡回物件池或測試木樁消失時呼叫：把自己從候選名單移除
         public void UnregisterLockCandidate(ILockableTarget target)
         {
-            if(target != null)
+            if(target == null) return;
+            _lockCandidates.Remove(target);
+            if(target is ICombatTarget combatTarget)
             {
-                _lockCandidates.Remove(target);
+                _combatTargets.Remove(combatTarget);
+            }
+        }
+
+        private void ApplyActiveLoadout()
+        {
+            CharacterLoadoutConfig active = _usingKickLoadout ? kickLoadout : fistLoadout;
+            if(active == null) active = fistLoadout != null ? fistLoadout : kickLoadout;
+
+            _sim.BindLodout(active);
+            if(active != null)
+            {
+                Debug.Log($"[Combat] 已切換招式組：{active.displayName} ({active.classType})");
+            }
+        }
+
+        private void OnSkillStarted(SkillStartedEvent evt)
+        {
+            if(evt.CharacterEntityId != _sim.ActionHfsm.CharacterEntityId) return;
+
+            Debug.Log($"[Skill] 出招：{evt.SkillId} | Action={evt.ActionState} | Heavy={evt.IsHeavyAttack}");
+
+            if(animator != null && evt.AnimatorStateHash != 0 && animator.HasState(0, evt.AnimatorStateHash))
+            {
+                animator.CrossFadeInFixedTime(evt.AnimatorStateHash, 0.06f, 0, 0f);
             }
         }
 
@@ -181,10 +243,7 @@ namespace Project.View.Player
         }
 
         // 讓邏輯大腦直接設定角色的身體朝向
-        public void SetRotation(Quaternion rot)
-        {
-            transform.rotation = rot;
-        }
+        public void SetRotation(Quaternion rot) => transform.rotation = rot;
 
         // 讓邏輯大腦執行「瞬移」（跨過牆壁直接換座標）
         public void Teleport(Vector3 position, Quaternion rotation)

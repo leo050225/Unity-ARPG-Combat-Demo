@@ -9,10 +9,10 @@ namespace Project.Core.Combat
     }
 
     [CreateAssetMenu(fileName = "Loadout_New", menuName = "Project/Combat/Character Loadout")]
-    public sealed class CharacterLoaddoutConfig : ScriptableObject
+    public sealed class CharacterLoadoutConfig : ScriptableObject
     {
         [Header("職業識別與基礎面板")]
-        CharacterClassType characterClassType = CharacterClassType.FistVrawler;
+        public CharacterClassType classType = CharacterClassType.FistVrawler;
         public string displayName = "拳擊進戰";
         [Min(1f)] public float baseAttackPower = 100f;
 

@@ -10,11 +10,11 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 840ccd4006a2d15448ee36a5834e0b57, type: 3}
-  m_Name: Skill_Fist_N2
+  m_Name: Skill_Kick_N1
   m_EditorClassIdentifier: Project.Core::Project.Core.Combat.SkillConfig
-  skillId: Fist_N1
+  skillId: Kick_N1
   actionStateId: 20
-  animatorStateName: Attack_N1
+  animatorStateName: Kick_N1
   isHeavyAttack: 0
   startupSeconds: 0.12
   activeSeconds: 0.1
@@ -24,10 +24,10 @@ MonoBehaviour:
   invincibleEndSeconds: 0
   branchCancelTags: 62
   recoveryCancelTags: 45
-  nextComboSkill: {fileID: 0}
+  nextComboSkill: {fileID: 11400000, guid: 27c308728b86b78429225e804073ba9a, type: 2}
   hitShape: 1
-  hitRadius: 2.6
-  hitHalfAngleDeg: 60
+  hitRadius: 2.8
+  hitHalfAngleDeg: 75
   hitHeight: 2.2
   hitForwardOffset: 0.2
   hitIntervalSeconds: 0
@@ -35,6 +35,8 @@ MonoBehaviour:
   dazeValue: 12
   knockbackDistance: 0.6
   hitstopTicks: 3
+  movementType: 0
+  teleportDistance: 6.5
   displacementCurve:
     serializedVersion: 2
     m_Curve:

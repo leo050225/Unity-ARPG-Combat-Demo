@@ -1,11 +1,6 @@
-using System;
-using Codice.Client.Commands;
-using Codice.CM.WorkspaceServer.DataStore.Merge;
 using Project.Core.Debugging;
-using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.PlayerLoop;
 using UnityEngine.Rendering;
 
 namespace Project.View.Debuggubg
@@ -54,6 +49,8 @@ namespace Project.View.Debuggubg
             if(kb != null && kb.f2Key.wasPressedThisFrame)
             {
                 RuntimeDebugDraw.IsEnable = !RuntimeDebugDraw.IsEnable;
+                enableOnStart = !enableOnStart;
+                Debug.Log($"[F2 DebugDraw] {(RuntimeDebugDraw.IsEnable ? "已開啟" : "已關閉")}");
                 if(!RuntimeDebugDraw.IsEnable)
                 {
                     RuntimeDebugDraw.ClearAll();
@@ -74,7 +71,7 @@ namespace Project.View.Debuggubg
         /// </summary>
         private void OnEndCameraRandering(ScriptableRenderContext context, UnityEngine.Camera cam)
         {
-            if(!RuntimeDebugDraw.IsEnable || _lineMaterial) return;   
+            if(!RuntimeDebugDraw.IsEnable || _lineMaterial == null) return;   
             // 只在「遊戲視窗（Game）」與「場景編輯視窗（SceneView）」繪製，避開反射探針、預覽視窗等雜項相機
             if(cam.cameraType != CameraType.Game && cam.cameraType != CameraType.SceneView) return;
 
@@ -153,7 +150,7 @@ namespace Project.View.Debuggubg
                 {
                     float angle = startAngle + step * s;
                     Vector3 currOffset = new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * cmd.Radius;  // 算出當前弧線點偏移
-                    EmitSegment(bottomOrigin + prevOffset, topOrigin + currOffset);                         // 畫一段底面圓弧
+                    EmitSegment(bottomOrigin + prevOffset, bottomOrigin + currOffset);                         // 畫一段底面圓弧
                     EmitSegment(topOrigin + prevOffset, topOrigin + currOffset);
                     prevOffset = currOffset;
                 }

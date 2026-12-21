@@ -43,7 +43,7 @@ namespace Project.Core.Debugging
         // 【3D 線框球指令】用於繪製瞬移或飛踢的 CapsuleCast 防穿牆檢測球
         public struct SphereCommand
         {
-            public Vector2 Center;
+            public Vector3 Center;
             public float Radius;
             public Color Color;
             public float ExpireTime;
@@ -99,7 +99,7 @@ namespace Project.Core.Debugging
             float duration = 0.25f
         )
         {
-            if(!IsEnable || SectorCount > MaxSectors) return; // 未開啟 F2 或扇形陣列已滿直接返回
+            if(!IsEnable || SectorCount >= MaxSectors) return; // 未開啟 F2 或扇形陣列已滿直接返回
 
             forward.y = 0f;                         // 將朝向投影到 XZ 水平面（清除上下俯仰分量）
             float sqrLen = forward.sqrMagnitude;    // 先算長度平方，避免無意義的開根號並檢測是否為零向量
@@ -129,7 +129,7 @@ namespace Project.Core.Debugging
             float duration = 0.25f
         )
         {
-            if(!IsEnable || CirecleCount > MaxCircles) return;
+            if(!IsEnable || CirecleCount >= MaxCircles) return;
             CireCles[CirecleCount++] = new CircleCommand
             {
                 Center = center,
@@ -145,7 +145,7 @@ namespace Project.Core.Debugging
         /// </summary>
         public static void DrawWireSphere(Vector3 center, float radius, Color color, float duration = 0.25f)
         {
-            if(!IsEnable || SphereCount > MaxSpheres) return;
+            if(!IsEnable || SphereCount >= MaxSpheres) return;
             Spheres[SphereCount++] = new SphereCommand
             {
                 Center = center,

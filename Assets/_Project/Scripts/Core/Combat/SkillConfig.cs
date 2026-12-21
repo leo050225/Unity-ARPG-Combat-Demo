@@ -32,19 +32,19 @@ namespace Project.Core.Combat
         public readonly int HitIntervalTicks;   // > 0 代表多段攻擊（如旋風連環踢）
 
         public SkillTimelineTicks(
-            int startupTick,
-            int activeEndTick,
-            int branchEndTick,
-            int totalTicks,
+            int startupTicks,
+            int activeTicks,
+            int branchTicks,
+            int recoveryTicks,
             int invincibleStartTick,
             int invincibleEndTick,
             int hitIntervalTicks
         )
         {
-            StartupEndTick = startupTick;
-            ActiveEndTick = activeEndTick;
-            BranchEndTick = branchEndTick;
-            TotalTicks = totalTicks;
+            StartupEndTick = startupTicks;
+            ActiveEndTick = StartupEndTick + activeTicks;
+            BranchEndTick = ActiveEndTick + branchTicks;
+            TotalTicks = BranchEndTick + recoveryTicks;
             InvincibleStartTick = invincibleStartTick;
             InvincibleEndTick = invincibleEndTick;
             HitIntervalTicks = hitIntervalTicks;
@@ -160,7 +160,7 @@ namespace Project.Core.Combat
         private static int SecondsToTicks(float seconds, int tickRate, int minTicks)
         {
             int ticks = Mathf.RoundToInt(seconds * tickRate);
-            return tickRate < minTicks ? minTicks : ticks;
+            return ticks < minTicks ? minTicks : ticks;
         }
     }
 }

@@ -89,7 +89,7 @@ namespace Project.Simulation.Player
         public Vector3 CurrPosition {get; private set;}
         public Quaternion PrevRotation {get; private set;}
         public Quaternion CurrRotation {get; private set;}
-        public bool SkipInterpolationThisFrame {get; private set;}
+        public bool SkipInterpolationThisFrame {get; set;}
         public Vector2 AnimMoveLocal {get; private set;}
 
         public bool IsInvincible(int currentTick) =>
@@ -109,7 +109,7 @@ namespace Project.Simulation.Player
             PrevRotation = CurrRotation = _mover.Rotation;
         }
 
-        public void BindLodout(CharacterLoaddoutConfig loadout) => _actionHfsm.BindLoadout(loadout);
+        public void BindLodout(CharacterLoadoutConfig loadout) => _actionHfsm.BindLoadout(loadout);
         public void SetCombatTargets(IReadOnlyList<ICombatTarget> targets) => _combatTargets = targets;
         public void ConfigureCollisionMasks(LayerMask obstacleMask, LayerMask groundMask) =>
             _actionHfsm.ConfigureCollisionMasks(obstacleMask, groundMask);

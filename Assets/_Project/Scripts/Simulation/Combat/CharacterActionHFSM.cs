@@ -1,13 +1,8 @@
-using System;
 using System.Collections.Generic;
-using JetBrains.Annotations;
 using Project.Core.Combat;
 using Project.Core.Events;
 using Project.Simulation.Player;
-using UnityEditor;
-using UnityEditor.Overlays;
 using UnityEngine;
-using UnityEngine.TextCore.Text;
 
 namespace Project.Simulation.Combat
 {
@@ -73,7 +68,7 @@ namespace Project.Simulation.Combat
         public int CharacterEntityId {get;}
         public CharacterPresenceState Presensce {get; private set;} = CharacterPresenceState.OnField_Controlled;
         public ActionStateId CurrentAction {get; private set;} = ActionStateId.Idle;
-        public CharacterLoaddoutConfig CurrentLoadout {get; private set;}
+        public CharacterLoadoutConfig CurrentLoadout {get; private set;}
         public SkillConfig CurrentSkill {get; private set;}
         public SkillPhase CurrentPhase {get; private set;} = SkillPhase.None;
         public int SkillElapsedTicks {get; private set;}
@@ -115,7 +110,7 @@ namespace Project.Simulation.Combat
             _warpSolver.SetCollisionMasks(obstacleMask, groundMask);
         }
 
-        public void BindLoadout(CharacterLoaddoutConfig loadout)
+        public void BindLoadout(CharacterLoadoutConfig loadout)
         {
             CurrentLoadout = loadout;
             if(loadout == null)
@@ -210,12 +205,9 @@ namespace Project.Simulation.Combat
 
             if(zone == WorldZoneType.Lobby)
             {
-                if(CurrentSkill != null)
-                {
-                    CancelCurrentSkillTo(ActionStateId.Idle);
-                    _inputBuffer.Clear();
-                    return result;
-                }
+                if(CurrentSkill != null) CancelCurrentSkillTo(ActionStateId.Idle);
+                _inputBuffer.Clear();
+                return result;
             }
 
             // 1. 非招式狀態：嘗試消費緩衝起手
@@ -393,7 +385,7 @@ namespace Project.Simulation.Combat
 
                 if(_defaultSkill1 != null && _inputBuffer.TryConsume(BufferedActionType.SpeciaSkill, currentTick))
                 {
-                    EnterSkillInternal(_defaultExSpecial, casterPos, desiredFwdXZ, lockedTarget, combatTargets, ref result);
+                    EnterSkillInternal(_defaultSkill1, casterPos, desiredFwdXZ, lockedTarget, combatTargets, ref result);
                     return  true;
                 }
             }
@@ -475,7 +467,7 @@ namespace Project.Simulation.Combat
             }
 
             casterForwardXZ.y = 0f;
-            Vector3 fwdXZ = casterForwardXZ.sqrMagnitude > 0.0001f ? casterForwardXZ : Vector3.forward;
+            Vector3 fwdXZ = casterForwardXZ.sqrMagnitude > 0.0001f ? casterForwardXZ.normalized : Vector3.forward;
             Vector3 origin = casterPos + fwdXZ * CurrentSkill.hitForwardOffset;
 
             bool emitDebug = !_debugDrawnThisActiveWindow;
@@ -490,7 +482,7 @@ namespace Project.Simulation.Combat
             {
                 hitCount = CombatGeometry.OverLapSectorXZ(
                     origin,
-                    casterForwardXZ,
+                    fwdXZ,
                     CurrentSkill.hitRadius,
                     CurrentSkill.hitHalfAngleDeg,
                     CurrentSkill.hitHeight,
@@ -518,7 +510,7 @@ namespace Project.Simulation.Combat
             float finelDamge = casterBaseAtk * CurrentSkill.damgeMultiplier;
             for(int i = 0; i<hitCount; i++)
             {
-                ICombatTarget target = targets[i];
+                ICombatTarget target = _hitScratch[i];
                 _hitScratch[i] = null;
 
                 Vector3 knockDir = target.GroundPosition - casterPos;

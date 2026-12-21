@@ -93,9 +93,9 @@ namespace Project.Simulation.Combat
 
         public bool TryAdd(int entityId)
         {
-            if(Contains(entityId) || _count > _hitEntityIds.Length) return false;
+            if(Contains(entityId) || _count >= _hitEntityIds.Length) return false;
             
-            _hitEntityIds[_count] = entityId;
+            _hitEntityIds[_count++] = entityId;
             return true;
         }
     }
@@ -194,7 +194,7 @@ namespace Project.Simulation.Combat
                     center, radius, height, new Color(0.2f, 0.85f, 1f, 0.9f), debugDuration);
             }
 
-            if(candidates == null || candidates.Count == 0 | outResults == null || outResults.Length == 0)
+            if(candidates == null || candidates.Count == 0 || outResults == null || outResults.Length == 0)
             {
                 return 0;
             }

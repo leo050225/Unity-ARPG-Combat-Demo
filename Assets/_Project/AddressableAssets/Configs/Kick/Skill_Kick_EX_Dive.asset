@@ -1,0 +1,69 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 840ccd4006a2d15448ee36a5834e0b57, type: 3}
+  m_Name: Skill_Kick_EX_Dive
+  m_EditorClassIdentifier: Project.Core::Project.Core.Combat.SkillConfig
+  skillId: Kick_EX_Dive
+  actionStateId: 20
+  animatorStateName: Kick_EX_Dive
+  isHeavyAttack: 0
+  startupSeconds: 0.12
+  activeSeconds: 0.1
+  branchSeconds: 0.18
+  recoverySeconds: 0.2
+  invincibleStartSeconds: 0
+  invincibleEndSeconds: 0
+  branchCancelTags: 62
+  recoveryCancelTags: 45
+  nextComboSkill: {fileID: 0}
+  hitShape: 2
+  hitRadius: 3.5
+  hitHalfAngleDeg: 60
+  hitHeight: 2.2
+  hitForwardOffset: 0.2
+  hitIntervalSeconds: 0
+  damgeMultiplier: 3.5
+  dazeValue: 65
+  knockbackDistance: 0.6
+  hitstopTicks: 3
+  movementType: 2
+  teleportDistance: 6.5
+  displacementCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 1
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 1
+      value: 1
+      inSlope: 1
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  baseForwardDistance: 6.5
+  useMotionWarping: 1
+  maxWarpDistance: 7
+  stopDistanceFromTarget: 1.1
+  hitVfxAssetKey: Vfx_HitSpark_Test
+  hitVfxDuration: 0.4

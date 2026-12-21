@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3b01edbe549635945b0aec0e031d6210, type: 3}
+  m_Name: Loadout_FistBrawler
+  m_EditorClassIdentifier: Project.Core::Project.Core.Combat.CharacterLoadoutConfig
+  displayName: "\u62F3\u64CA\u9032\u6230"
+  baseAttackPower: 100
+  basicAttackStart: {fileID: 11400000, guid: 13c3ccc188c2aad42901beae908a4359, type: 2}
+  skill1: {fileID: 11400000, guid: 1690ae6f364d0e34c8b3ae68a83b8eb0, type: 2}
+  skill2: {fileID: 11400000, guid: afb045903f1a516418c3b258880d2dac, type: 2}
+  exSpecialSkill: {fileID: 11400000, guid: 56db22c5cbafae3479003de588502cce, type: 2}
