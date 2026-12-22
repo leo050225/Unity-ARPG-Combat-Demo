@@ -35,6 +35,7 @@ namespace Project.View.Camera
         private float _yaw;             // 攝影機 水平偏航角
         private float _pitch = 15f;     // 攝影機 垂直俯仰角
         private float _currentDistance; // 目前 攝影機和錨點間距
+        private Vector3 _swapPivotOffset;
 
         private bool _isLockedOn;               // 是否鎖敵
         private ILockableTarget _lockTarget;    // 鎖定的敵人位置
@@ -91,6 +92,23 @@ namespace Project.View.Camera
             _lockTarget = target;
         }
 
+        public void SetFollowTarget(Transform newFollowTarget, bool smoothTransition = true)
+        {
+            if(newFollowTarget == null) return;
+
+            if(smoothTransition && followTarget != null)
+            {
+                Vector3 currentPivot = followTarget.position + _swapPivotOffset;
+                _swapPivotOffset = currentPivot - newFollowTarget.position;
+            }
+            else
+            {
+                _swapPivotOffset = Vector3.zero;
+            }
+
+            followTarget = newFollowTarget;
+        }
+
         // 收到 TargetLockSystem 廣播的鎖定變更事件時觸發的回調
         private void OnLockOnChanged(LockOnTargetChangedEvent evt)
         {
@@ -111,8 +129,19 @@ namespace Project.View.Camera
         {
             if(followTarget == null) return;
 
+            if(_swapPivotOffset.sqrMagnitude > 0.0001f)
+            {
+                _swapPivotOffset = Vector3.Lerp(
+                    _swapPivotOffset, Vector3.zero, 1f - Mathf.Exp(-18f * Time.unscaledDeltaTime)
+                );
+            }
+            else
+            {
+                _swapPivotOffset = Vector3.zero;
+            }
+
             // 計算鏡頭位置 錨點 + 偏移量
-            Vector3 pivotPos = followTarget.position + pivotOffset;
+            Vector3 pivotPos = followTarget.position + _swapPivotOffset + pivotOffset;
 
             // 處於鎖敵狀態
             if(_isLockedOn)

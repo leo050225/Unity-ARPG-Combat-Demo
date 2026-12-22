@@ -12,9 +12,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3b01edbe549635945b0aec0e031d6210, type: 3}
   m_Name: Loadout_KickStriker
   m_EditorClassIdentifier: Project.Core::Project.Core.Combat.CharacterLoadoutConfig
+  classType: 1
   displayName: "\u8E22\u64CA\u9032\u6230"
   baseAttackPower: 100
   basicAttackStart: {fileID: 11400000, guid: 8724a9f611552df438694d1a9f61c978, type: 2}
-  skill1: {fileID: 11400000, guid: c6f19ae29e63a5d428b351e6498feea9, type: 2}
-  skill2: {fileID: 11400000, guid: 602cfc522d8746946bd7a36246535ebd, type: 2}
+  skill1: {fileID: 11400000, guid: 602cfc522d8746946bd7a36246535ebd, type: 2}
+  skill2: {fileID: 11400000, guid: c6f19ae29e63a5d428b351e6498feea9, type: 2}
   exSpecialSkill: {fileID: 11400000, guid: 2950f511ed248014490b465879047a87, type: 2}

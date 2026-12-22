@@ -1,5 +1,4 @@
 using Project.Core.Events;
-using UnityEngine;
 
 namespace Project.Simulation.Combat
 {

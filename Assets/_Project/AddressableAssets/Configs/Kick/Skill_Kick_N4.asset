@@ -23,7 +23,7 @@ MonoBehaviour:
   invincibleStartSeconds: 0
   invincibleEndSeconds: 0
   branchCancelTags: 62
-  recoveryCancelTags: 45
+  recoveryCancelTags: 61
   nextComboSkill: {fileID: 0}
   hitShape: 1
   hitRadius: 3.2

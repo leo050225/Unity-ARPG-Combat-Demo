@@ -13,9 +13,9 @@ MonoBehaviour:
   m_Name: Skill_Kick_EX_Dive
   m_EditorClassIdentifier: Project.Core::Project.Core.Combat.SkillConfig
   skillId: Kick_EX_Dive
-  actionStateId: 20
+  actionStateId: 23
   animatorStateName: Kick_EX_Dive
-  isHeavyAttack: 0
+  isHeavyAttack: 1
   startupSeconds: 0.12
   activeSeconds: 0.1
   branchSeconds: 0.18
@@ -23,7 +23,7 @@ MonoBehaviour:
   invincibleStartSeconds: 0
   invincibleEndSeconds: 0
   branchCancelTags: 62
-  recoveryCancelTags: 45
+  recoveryCancelTags: 61
   nextComboSkill: {fileID: 0}
   hitShape: 2
   hitRadius: 3.5

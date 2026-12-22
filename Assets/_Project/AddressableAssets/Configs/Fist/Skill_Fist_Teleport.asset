@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Skill_Fist_Teleport
   m_EditorClassIdentifier: Project.Core::Project.Core.Combat.SkillConfig
   skillId: Fist_Teleport
-  actionStateId: 20
+  actionStateId: 22
   animatorStateName: Fist_Teleport
   isHeavyAttack: 1
   startupSeconds: 0.05
@@ -23,7 +23,7 @@ MonoBehaviour:
   invincibleStartSeconds: 0
   invincibleEndSeconds: 0.15
   branchCancelTags: 62
-  recoveryCancelTags: 45
+  recoveryCancelTags: 61
   nextComboSkill: {fileID: 0}
   hitShape: 0
   hitRadius: 2.6
@@ -62,8 +62,8 @@ MonoBehaviour:
     m_PostInfinity: 2
     m_RotationOrder: 4
   baseForwardDistance: 1.2
-  useMotionWarping: 1
-  maxWarpDistance: 4
+  useMotionWarping: 0
+  maxWarpDistance: 6.5
   stopDistanceFromTarget: 1.1
   hitVfxAssetKey: Vfx_HitSpark_Test
   hitVfxDuration: 0.4

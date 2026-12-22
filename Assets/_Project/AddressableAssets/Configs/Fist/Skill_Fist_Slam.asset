@@ -12,9 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 840ccd4006a2d15448ee36a5834e0b57, type: 3}
   m_Name: Skill_Fist_Slam
   m_EditorClassIdentifier: Project.Core::Project.Core.Combat.SkillConfig
-  skillId: Fist_ATK_Slam
+  skillId: Fist_Slam
   actionStateId: 22
-  animatorStateName: Fist_ATK_Slam
+  animatorStateName: Fist_Slam
   isHeavyAttack: 0
   startupSeconds: 0.12
   activeSeconds: 0.1
@@ -23,7 +23,7 @@ MonoBehaviour:
   invincibleStartSeconds: 0
   invincibleEndSeconds: 0
   branchCancelTags: 62
-  recoveryCancelTags: 45
+  recoveryCancelTags: 61
   nextComboSkill: {fileID: 0}
   hitShape: 1
   hitRadius: 4.2

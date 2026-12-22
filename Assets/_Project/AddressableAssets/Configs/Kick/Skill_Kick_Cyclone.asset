@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Skill_Kick_Cyclone
   m_EditorClassIdentifier: Project.Core::Project.Core.Combat.SkillConfig
   skillId: Kick_Cyclone
-  actionStateId: 20
+  actionStateId: 22
   animatorStateName: Kick_Cyclone
   isHeavyAttack: 0
   startupSeconds: 0.08
@@ -23,7 +23,7 @@ MonoBehaviour:
   invincibleStartSeconds: 0
   invincibleEndSeconds: 0
   branchCancelTags: 62
-  recoveryCancelTags: 45
+  recoveryCancelTags: 61
   nextComboSkill: {fileID: 0}
   hitShape: 2
   hitRadius: 3.2

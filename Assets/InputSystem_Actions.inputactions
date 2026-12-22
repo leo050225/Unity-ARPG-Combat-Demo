@@ -273,6 +273,17 @@
                     "action": "SwitchClass",
                     "isComposite": false,
                     "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "a00e47a1-daba-4a3e-a679-a25244ed91cd",
+                    "path": "<Keyboard>/space",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "SwitchClass",
+                    "isComposite": false,
+                    "isPartOfComposite": false
                 }
             ]
         },

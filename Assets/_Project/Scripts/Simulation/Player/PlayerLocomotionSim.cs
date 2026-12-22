@@ -83,6 +83,7 @@ namespace Project.Simulation.Player
         public WorldZoneType CurrentZone {get; private set;} = WorldZoneType.Lobby;
         public BasicActionState CurrentState {get; private set;} = BasicActionState.Idle;
         public CharacterActionHFSM ActionHfsm => _actionHfsm;
+        public CharacterPresenceState CurrentPresence => _actionHfsm.Presensce;
 
         // 移動用快取
         public Vector3 PrevPosition {get; private set;}
@@ -142,6 +143,31 @@ namespace Project.Simulation.Player
 
             EventBus.Publish(new ZoneChangeEvent(zone));
         }
+
+        public void SetPresence(CharacterPresenceState state)
+        {
+            _actionHfsm.SetPresence(state);
+        }
+
+        public void ForceDismissOffField()
+        {
+            _actionHfsm.CancelCurrentSkillTo(ActionStateId.Idle);
+            _actionHfsm.ClearInputBuffer();
+            _dodgeRemainingTicks = 0;
+            _actionHfsm.SetPresence(CharacterPresenceState.offField);
+        }
+
+        public void PrepareForSwapIn()
+        {
+            _actionHfsm.CancelCurrentSkillTo(ActionStateId.Idle);
+            _actionHfsm.ClearInputBuffer();
+            _dodgeRemainingTicks = 0;
+            _pendingDodgeEdge = false;  
+            _pendingBasicEdge = false;
+            _pendingSkill1Edge = false;
+            _pendingSkill2Edge = false;
+            _pendingExEdge = false;
+        }
         
         /// <summary>
         /// 角色傳送
@@ -151,7 +177,8 @@ namespace Project.Simulation.Player
             // 傳送瞬移前歸零垂直速度，避免從斜坡或空中進入傳送門時把殘留墜落速度帶到目的地
             _verticalVelocity = 0f;
             _mover.Teleport(position, rotation); // 執行傳送
-            SyncTransformSnapshot();             // 更新新的位置
+            PrevPosition = CurrPosition = position;
+            PrevRotation = CurrRotation = rotation;
             SkipInterpolationThisFrame = true;   // 切換成傳送狀態
         }        
 
@@ -169,8 +196,16 @@ namespace Project.Simulation.Player
         /// 核心
         /// 計算移動
         /// </summary>
-        public void OnFixedTick(int currentTick, float fixedeDeltaTime)
+        public void OnFixedTick(int currentTick, float fixedDeltaTime)
         {
+            if(_actionHfsm.Presensce == CharacterPresenceState.offField) return;
+
+            if(_actionHfsm.Presensce == CharacterPresenceState.OnField_Residual)
+            {
+                TickRasidualAction(currentTick, fixedDeltaTime);
+                return;
+            }
+
             // 1. 將高刷鎖存的邊緣按鍵按優先級寫入 150ms 緩衝（先清鎖存旗標）
             FlushLatchedInputsToBuffer(currentTick);
 
@@ -185,7 +220,7 @@ namespace Project.Simulation.Player
             // 4. 正在閃避中：跑完雙段閃避位移
             if(_dodgeRemainingTicks > 0)
             {
-                TickDodge(currentTick, fixedeDeltaTime, moveDirWorld, hasMoveInput);
+                TickDodge(currentTick, fixedDeltaTime, moveDirWorld, hasMoveInput);
                 SyncTransformSnapshot();
                 return;
             }
@@ -207,7 +242,7 @@ namespace Project.Simulation.Player
             if(skillResult.TriggeredDodge && canDodgeNow)
             {
                 StartDodge(currentTick, moveDirWorld, hasMoveInput);
-                TickDodge(currentTick, fixedeDeltaTime, moveDirWorld, hasMoveInput);
+                TickDodge(currentTick, fixedDeltaTime, moveDirWorld, hasMoveInput);
                 SyncTransformSnapshot();
                 return;
             }
@@ -229,8 +264,8 @@ namespace Project.Simulation.Player
                     _mover.SetRotation(skillResult.OverrideRotation);
                 }
 
-                ApplyGravity(fixedeDeltaTime);
-                Vector3 motion = skillResult.HorizontalDisplacement + new Vector3(0f, _verticalVelocity * fixedeDeltaTime, 0f);
+                ApplyGravity(fixedDeltaTime);
+                Vector3 motion = skillResult.HorizontalDisplacement + new Vector3(0f, _verticalVelocity * fixedDeltaTime, 0f);
                 _mover.Move(motion);
 
                 AnimMoveLocal = Vector2.zero;
@@ -240,7 +275,7 @@ namespace Project.Simulation.Player
             }
 
             // 6. 一般 3C 移動／疾跑／鎖定 2D 橫移（Phase 1 完整手感）
-            TickLocomotion(fixedeDeltaTime, moveDirWorld, hasMoveInput);
+            TickLocomotion(fixedDeltaTime, moveDirWorld, hasMoveInput);
             SyncTransformSnapshot();
         }
 
@@ -294,7 +329,7 @@ namespace Project.Simulation.Player
             _dodgeDirXZ.Normalize();
 
             _mover.SetRotation(Quaternion.LookRotation(_dodgeDirXZ, Vector3.up));
-            _dodgeRemainingTicks = DodgeCooldownTicks;
+            _dodgeRemainingTicks = DodgeDurationTicks;
             _dodgeInvincibleUntilTick = currentTick + DodgeInvincibleTicks;
 
             _dodgeChargesUsed++;
@@ -412,8 +447,8 @@ namespace Project.Simulation.Player
 
         private void SyncTransformSnapshot()
         {
-            PrevPosition = CurrPosition = _mover.Position;
-            PrevRotation = CurrRotation = _mover.Rotation;
+            CurrPosition = _mover.Position;
+            CurrRotation = _mover.Rotation;
         }
 
         private void SetBasicState(BasicActionState next, bool forceBroadcast = false)
@@ -422,6 +457,44 @@ namespace Project.Simulation.Player
             BasicActionState prev = CurrentState;
             CurrentState = next;
             EventBus.Publish(new PlayerActionStateChangedEvent(prev, next));
+        }
+
+        public void TickRasidualAction(int currentTick, float fixedDeltaTime)
+        {
+            Project.Core.Debugging.RuntimeDebugDraw.DrawCylinderXZ(
+                _mover.Position, 0.55f, 1.85f, new Color(0.75f, 0.25f, 1f, 0.9f), fixedDeltaTime * 1.5f
+            );
+
+            Vector3 residualForward = _mover.Rotation * Vector3.forward;
+            SkillTickResult skillResult = _actionHfsm.Tick(
+                currentTick,
+                CurrentZone,
+                hasMoveInput: false,
+                canDodgeNow : false,
+                _mover.Position,
+                residualForward,
+                _lockSystem?.CurrentTarget,
+                _combatTargets
+            );
+            
+            if(skillResult.TriggerTeleport)
+            {
+                Quaternion targetRot = skillResult.HasRotationOverride ? skillResult.OverrideRotation : _mover.Rotation;
+                TeleportTo(skillResult.TeleportPosition, targetRot);
+                return;
+            }
+
+            if(skillResult.HasRotationOverride)
+            {
+                _mover.SetRotation(skillResult.OverrideRotation);
+            }
+
+            ApplyGravity(fixedDeltaTime);
+            Vector3 motion = skillResult.HorizontalDisplacement + new Vector3(0f, _verticalVelocity * fixedDeltaTime, 0f);
+            _mover.Move(motion);
+
+            AnimMoveLocal = Vector2.zero;
+            SyncTransformSnapshot();
         }
     }
 }

@@ -1,4 +1,3 @@
-using Codice.Client.BaseCommands.FastImport;
 using Project.Core.Debugging;
 using UnityEngine;
 
@@ -80,6 +79,13 @@ namespace Project.Simulation.Combat
             {
                 chosePos.y = groundHit.point.y;
             }
+
+            RuntimeDebugDraw.DrawLine(
+                anchorPos + Vector3.up * 0.9f,
+                chosePos + Vector3.up * 0.9f,
+                new Color(0.1f, 0.95f, 1f, 1f),
+                0.7f
+            );
 
             RuntimeDebugDraw.DrawWireSphere(
                 chosePos + Vector3.up * _capsuleRadius,

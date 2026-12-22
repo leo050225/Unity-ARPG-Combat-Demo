@@ -9,7 +9,6 @@ using Project.View.Camera;
 using Project.View.Input;
 using Project.View.Rendering;
 using UnityEngine;
-
 namespace Project.View.Player
 {
     /// <summary>
@@ -25,76 +24,109 @@ namespace Project.View.Player
         public static readonly int HashMoveY = Animator.StringToHash("MoveY");
         private static readonly int HashIsDodging = Animator.StringToHash("IsDodging");
 
-        [Header("初始區域")]
-        [SerializeField] private WorldZoneType initialZone = WorldZoneType.Lobby;
+        [Header("角色識別與專屬招式組")]
+        [SerializeField] private int characterEntityId = 1;
+        [SerializeField] private CharacterLoadoutConfig characterLoadout;
+        [SerializeField] private string swapOutVfxKey = "Vfx_HitSpark_Test";
 
         [Header("元件參考")]
         [SerializeField] private InterpolatedTransformView visualView;          
         [SerializeField] private Animator animator;
-        [SerializeField] private InputMgr inputMgr;                            
-        [SerializeField] private ThirdPersonCameraController cameraController;
-
-        [Header("雙職招式配置（Tab 鍵於開發期切換測試拳／腿）")]
-        [SerializeField] private CharacterLoadoutConfig fistLoadout;
-        [SerializeField] private CharacterLoadoutConfig kickLoadout;
 
         [Header("防卡牆/防穿柱物理圖層")]
         [SerializeField] private LayerMask obstacleMask;
         [SerializeField] private LayerMask groundMask;
 
+        [Header("單角獨立測試回退用（由 SquadViewController 接管時免填）")]
+        [SerializeField] private WorldZoneType initialZone = WorldZoneType.Lobby;
+        [SerializeField] private InputMgr inputMgr;                            
+        [SerializeField] private ThirdPersonCameraController cameraController;
+
         private CharacterController _cc;
         private PlayerLocomotionSim _sim;
         private TargetLockSystem _lockSystem;
-        private bool _usingKickLoadout;
-        private Action<SkillStartedEvent> _onSkillStartedHandler;
+        private SquadViewController _squadOwner;
+        private bool _isManagedBySquad;
 
-        // 場上 能被鎖定單位 清單
-        private readonly List<ILockableTarget> _lockCandidates = new List<ILockableTarget>();
-        private readonly List<ICombatTarget> _combatTargets = new List<ICombatTarget>();
+        private Action<SkillStartedEvent> _onSkillStartedHandler;
+        private Action<CharacterPresenceChangedEvent> _onPresenceChangedHandler;
+
+        // 僅在無 SquadViewController 的單角回退模式下使用
+        private readonly List<ILockableTarget> _standaloneLockCandidates = new List<ILockableTarget>(32);
+        private readonly List<ICombatTarget> _standaloneCombatTargets = new List<ICombatTarget>(32);
+
+        public int CharacterEntityId => characterEntityId;
+        public Transform VisualRootTransform => visualView != null ? visualView.transform : transform;
+        public PlayerLocomotionSim Simulation => _sim;
 
         public Vector3 Position => transform.position;
         public Quaternion Rotation => transform.rotation;
-        public bool IsGrounded => _cc.isGrounded;
+        public bool IsGrounded => _cc != null && _cc.enabled && _cc.isGrounded;
 
         private void Awake()
         {
             if(_cc == null) _cc = GetComponent<CharacterController>();
-            _lockSystem = new TargetLockSystem(searchRadius: 18f, maxLockDistande: 25, halfConeAngleDeg: 60f);
-            _sim = new PlayerLocomotionSim(this, _lockSystem);
-            _sim.SetCombatTargets(_combatTargets);
-            _sim.ConfigureCollisionMasks(obstacleMask, groundMask);
-
             _onSkillStartedHandler = OnSkillStarted;
+            _onPresenceChangedHandler = OnPresenceChanged;
+        }
 
-            ApplyActiveLoadout();
+        public void InitializeForSquad(
+            SquadViewController squadOwner,
+            TargetLockSystem shardLockSystem,
+            IReadOnlyList<ICombatTarget> sharedCombatTargets,
+            LayerMask sharedObstaleMask,
+            LayerMask sharedGroundMask
+        )
+        {
+            _squadOwner = squadOwner;
+            _isManagedBySquad = true;
+            _lockSystem = shardLockSystem;
+
+            if(_cc == null) _cc = GetComponent<CharacterController>();
+            _sim = new PlayerLocomotionSim(this, _lockSystem, characterEntityId);
+            _sim.SetCombatTargets(sharedCombatTargets);
+            _sim.ConfigureCollisionMasks(
+                obstacleMask.value != 0 ? obstacleMask : sharedObstaleMask,
+                groundMask.value != 0 ? groundMask : sharedGroundMask
+            );
+            _sim.BindLodout(characterLoadout);
         }
 
         private void OnEnable()
         {
             EventBus.Subscribe(_onSkillStartedHandler);
+            EventBus.Subscribe(_onPresenceChangedHandler);
         }
 
         private void Start()
         {
-            _sim.SetZone(initialZone);
-
-            // 檢查全域的 60Hz 模擬核心是不是已經啟動好了
-            if(GameSimulation.Active != null)
+            // 若場上沒有 SquadViewController，自動退回單角模式不報錯
+            if(!_isManagedBySquad)
             {
-                // 把玩家大腦登記進去，讓模擬核心每秒固定叫它算 60 次邏輯
+                _lockSystem = new TargetLockSystem(18f, 25f, 60f);
+                _sim = new PlayerLocomotionSim(this, _lockSystem, characterEntityId);
+                _sim.SetCombatTargets(_standaloneCombatTargets);
+                _sim.ConfigureCollisionMasks(obstacleMask, groundMask);
+                _sim.BindLodout(characterLoadout);
+                _sim.SetZone(initialZone);
+            }
+
+            if(GameSimulation.Active != null && _sim != null)
+            {
                 GameSimulation.Active.RegisterTickable(_sim);
-                // 解除暫停狀態，正式開始跑 60Hz 模擬
                 GameSimulation.Active.IsPaused = false;
             }
-            else
+
+            if(_sim != null)
             {
-                Debug.LogError("[PlayerViewController] 找不到 GameSimulation.Active！請確認是從 BootScene 啟動遊戲。");
+                ApplyPresenceVisual(_sim.CurrentPresence, playVanishVfx: false);
             }
         }
 
         private void OnDisable()
         {
             EventBus.Unsubscribe(_onSkillStartedHandler);
+            EventBus.Unsubscribe(_onPresenceChangedHandler);
         }
 
         private void OnDestroy()
@@ -108,27 +140,14 @@ namespace Project.View.Player
 
         private void Update()
         {
-            if(inputMgr == null || cameraController == null) return;
+            if(_isManagedBySquad) return;
+            if(inputMgr == null || cameraController == null || _sim == null) return;
 
-            // Day 11–12 雙職測試熱鍵（Tab）：即時切換近戰武者（拳系）與腿技戰士（踢擊）
-            if(inputMgr.SwitchClassPressedThisFrame)
-            {
-                _usingKickLoadout = !_usingKickLoadout;
-                ApplyActiveLoadout();
-            }
-
-            // 如果這一幀玩家剛按下滑鼠中鍵
             if(inputMgr.LockOnPressedThisFrame)
             {
-                // 叫索敵系統執行「鎖定或解鎖」：傳入玩家位置、鏡頭水平前方向、場上敵人清單、以及目前所在區域
                 _lockSystem.ToggleLockOn(
-                    transform.position,
-                    cameraController.ForwardXZ,
-                    _lockCandidates,
-                    _sim.CurrentZone
+                    transform.position, cameraController.ForwardXZ, _standaloneLockCandidates, _sim.CurrentZone
                 );
-
-                // 把鎖定結果同步告訴攝影機
                 cameraController.SetLockTarget(_lockSystem.CurrentTarget);
             }
 
@@ -150,9 +169,15 @@ namespace Project.View.Player
             _sim.SetInput(in frameInput);
         }
 
+        public void FeedInput(in PlayerInputFrame frameInput)
+        {
+            _sim?.SetInput(frameInput);
+        }
+
         private void LateUpdate()
         {
-            if(GameSimulation.Active == null) return;
+            if(GameSimulation.Active == null || _sim == null) return;
+            if(_sim.CurrentPresence == CharacterPresenceState.offField) return;
 
             if(visualView != null)
             {
@@ -181,7 +206,17 @@ namespace Project.View.Player
         }
 
         // 給外部（例如傳送門）呼叫：通知邏輯大腦玩家換到安全區還是戰鬥區
-        public void SetZone(WorldZoneType zone) => _sim.SetZone(zone);
+        public void SetZone(WorldZoneType zone)
+        {
+            if(_squadOwner != null)
+            {
+                _squadOwner.SetSquadZone(zone);
+            }
+            else
+            {
+                _sim?.SetZone(zone);
+            }
+        }
         // 給外部（例如傳送門或瞬移技能）呼叫：把玩家直接傳送到指定位置與朝向（自動防拉影）
         public void TeleportTo(Vector3 pos, Quaternion rot) => _sim.TeleportTo(pos, rot);
 
@@ -189,10 +224,16 @@ namespace Project.View.Player
         public void RegisterLockCandidate(ILockableTarget target)
         {
             if(target == null) return;
-            if(!_lockCandidates.Contains(target)) _lockCandidates.Add(target);
-            if(target is ICombatTarget combatTarget && !_combatTargets.Contains(combatTarget))
+            if(_squadOwner != null)
             {
-                _combatTargets.Add(combatTarget);
+                _squadOwner.RegisterTarget(target);
+                return;
+            }
+
+            if(!_standaloneLockCandidates.Contains(target)) _standaloneLockCandidates.Add(target);
+            if(target is ICombatTarget combat && !_standaloneCombatTargets.Contains(combat))
+            {
+                _standaloneCombatTargets.Add(combat);
             }
         }
 
@@ -200,28 +241,19 @@ namespace Project.View.Player
         public void UnregisterLockCandidate(ILockableTarget target)
         {
             if(target == null) return;
-            _lockCandidates.Remove(target);
-            if(target is ICombatTarget combatTarget)
+            if(_squadOwner != null)
             {
-                _combatTargets.Remove(combatTarget);
+                _squadOwner.UnregisterTarget(target);
+                return;
             }
-        }
 
-        private void ApplyActiveLoadout()
-        {
-            CharacterLoadoutConfig active = _usingKickLoadout ? kickLoadout : fistLoadout;
-            if(active == null) active = fistLoadout != null ? fistLoadout : kickLoadout;
-
-            _sim.BindLodout(active);
-            if(active != null)
-            {
-                Debug.Log($"[Combat] 已切換招式組：{active.displayName} ({active.classType})");
-            }
+            _standaloneLockCandidates.Remove(target);
+            if(target is ICombatTarget combat) _standaloneCombatTargets.Remove(combat);
         }
 
         private void OnSkillStarted(SkillStartedEvent evt)
         {
-            if(evt.CharacterEntityId != _sim.ActionHfsm.CharacterEntityId) return;
+            if(evt.CharacterEntityId != characterEntityId) return;
 
             Debug.Log($"[Skill] 出招：{evt.SkillId} | Action={evt.ActionState} | Heavy={evt.IsHeavyAttack}");
 
@@ -231,9 +263,39 @@ namespace Project.View.Player
             }
         }
 
-        // === 以下是實作 ICharacterMover 介面，讓純 C# 邏輯大腦能安全操控 Unity 物理身體 ===
+        private void OnPresenceChanged(CharacterPresenceChangedEvent evt)
+        {
+            if(evt.CharacterEntityId != characterEntityId) return;
 
-        // 讓邏輯大腦叫身體往前移動一段距離
+            Debug.Log($"[Presence:{characterEntityId}] {evt.PreviousState} -> {evt.CurrentState}");
+            bool leavingFromResidual = evt.PreviousState == CharacterPresenceState.OnField_Residual &&
+                                        evt.CurrentState == CharacterPresenceState.offField;
+            ApplyPresenceVisual(evt.CurrentState, playVanishVfx: leavingFromResidual);
+        }
+
+        private void ApplyPresenceVisual(CharacterPresenceState presence, bool playVanishVfx)
+        {
+            bool visible = presence != CharacterPresenceState.offField;
+
+            if(playVanishVfx && !string.IsNullOrEmpty(swapOutVfxKey))
+            {
+                EventBus.Publish(new PlayVfxEvent(
+                    swapOutVfxKey, transform.position + Vector3.up * 1.0f, transform.rotation, 0.35f
+                ));
+            }
+
+            if(visualView != null && visualView.gameObject.activeSelf != visible)
+            {
+                visualView.gameObject.SetActive(visible);
+            }
+
+            if(_cc != null)
+            {
+                _cc.enabled = visible;
+            }
+        }
+        
+        // === ICharaterMover 實作 ===
         public void Move(Vector3 motion)
         {
             if(_cc != null && _cc.enabled)
@@ -248,10 +310,13 @@ namespace Project.View.Player
         // 讓邏輯大腦執行「瞬移」（跨過牆壁直接換座標）
         public void Teleport(Vector3 position, Quaternion rotation)
         {
-            // Unity 的坑：直接改 transform.position 前必須先關掉 CharacterController，不然它會把角色拉回原地
-            _cc.enabled = false;
+            if(_cc != null) _cc.enabled = false;
             transform.SetPositionAndRotation(position, rotation);
-            _cc.enabled = true;
+            if(visualView != null) visualView.transform.SetPositionAndRotation(position, rotation);
+            if(_cc != null && (_sim == null || _sim.CurrentPresence != CharacterPresenceState.offField))
+            {
+                _cc.enabled = true;
+            }
         }
     }
 }

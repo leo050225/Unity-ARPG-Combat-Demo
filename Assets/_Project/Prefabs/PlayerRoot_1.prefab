@@ -11,7 +11,6 @@ GameObject:
   - component: {fileID: 5644646376783119343}
   - component: {fileID: 4314911741237814029}
   - component: {fileID: 7344894112021445870}
-  - component: {fileID: 2132726661051990828}
   m_Layer: 6
   m_Name: PlayerRoot_1
   m_TagString: Untagged
@@ -72,24 +71,20 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2d6be79b560240744af51fdd23213179, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Project.View::Project.View.Player.PlayerViewController
+  characterEntityId: 1
+  characterLoadout: {fileID: 11400000, guid: 872312e225507024cb6b9cdfe5dc9b37, type: 2}
+  swapOutVfxKey: Vfx_hitSpark_Test
   visualView: {fileID: 4493512964582595371}
   animator: {fileID: 5316310919113114661}
-  inputMgr: {fileID: 2132726661051990828}
-  cameraController: {fileID: 0}
+  obstacleMask:
+    serializedVersion: 2
+    m_Bits: 256
+  groundMask:
+    serializedVersion: 2
+    m_Bits: 512
   initialZone: 0
---- !u!114 &2132726661051990828
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2386933460220183045}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 82a2e8dba43ef3443ac067b914128b4f, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Project.View::Project.View.Input.InputMgr
-  inputActions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+  inputMgr: {fileID: 0}
+  cameraController: {fileID: 0}
 --- !u!1 &3209288064258778382
 GameObject:
   m_ObjectHideFlags: 0

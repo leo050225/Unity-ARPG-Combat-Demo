@@ -12,9 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 840ccd4006a2d15448ee36a5834e0b57, type: 3}
   m_Name: Skill_Fist_N1
   m_EditorClassIdentifier: Project.Core::Project.Core.Combat.SkillConfig
-  skillId: Fist_ATK_N1
+  skillId: Fist_N1
   actionStateId: 20
-  animatorStateName: Fist_ATK_N1
+  animatorStateName: Fist_N1
   isHeavyAttack: 0
   startupSeconds: 0.1
   activeSeconds: 0.1
@@ -23,7 +23,7 @@ MonoBehaviour:
   invincibleStartSeconds: 0
   invincibleEndSeconds: 0
   branchCancelTags: 62
-  recoveryCancelTags: 45
+  recoveryCancelTags: 61
   nextComboSkill: {fileID: 11400000, guid: c826af5ee4391774287acaf549cb9333, type: 2}
   hitShape: 1
   hitRadius: 2.5
