@@ -232,4 +232,28 @@ namespace Project.Core.Events
             LandingPosition = landingPos;
         }
     }
+
+    /// <summary>
+    /// 實戰無縫切人（QuickSwap）完成時廣播（供鏡頭交接、音效與 HUD 技能槽切換訂閱）
+    /// </summary>
+    public readonly struct SquadSwappedEvent
+    {
+        public readonly int OutgoingEntityId;
+        public readonly int IncomingEntityId;
+        public readonly int IncomingSlotIndex;
+        public readonly Vector3 EntryPosition;
+
+        public SquadSwappedEvent(
+            int outgoingEntityId,
+            int incomingEntityId,
+            int incomingSlotindex,
+            Vector3 entryPosition
+        )
+        {
+            OutgoingEntityId = outgoingEntityId;
+            IncomingEntityId = incomingEntityId;
+            IncomingSlotIndex = incomingSlotindex;
+            EntryPosition = entryPosition;
+        }
+    }
 }
