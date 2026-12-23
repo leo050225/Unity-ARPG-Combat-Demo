@@ -23,6 +23,13 @@ namespace Project.View.Player
         public static readonly int HashMoveX = Animator.StringToHash("MoveX");
         public static readonly int HashMoveY = Animator.StringToHash("MoveY");
         private static readonly int HashIsDodging = Animator.StringToHash("IsDodging");
+        private static readonly int HashLocomotion = Animator.StringToHash("Locomotion");
+        private static readonly int HashDodge = Animator.StringToHash("Dodge");
+
+        [Header("展示收尾：局部卡肉與 Log 開關")]
+        [Tooltip("錄製 Unity Profiler 0 GC 證據圖時請取消勾選，避免 Debug.Log 字串產生 GC")]
+        [SerializeField] private bool enableDebugLogs = false;
+        [SerializeField] private float hitstopAnimatorSpeed = 0.05f;
 
         [Header("角色識別與專屬招式組")]
         [SerializeField] private int characterEntityId = 1;
@@ -48,6 +55,11 @@ namespace Project.View.Player
         private SquadViewController _squadOwner;
         private bool _isManagedBySquad;
 
+        private Action<CombatHitConfirmedEvent> _onHitCongiremdHandler;
+        private bool _wasInSkill;
+        private bool _wasDodging;
+        private float _hitstopRemainingSec;
+
         private Action<SkillStartedEvent> _onSkillStartedHandler;
         private Action<CharacterPresenceChangedEvent> _onPresenceChangedHandler;
 
@@ -68,6 +80,7 @@ namespace Project.View.Player
             if(_cc == null) _cc = GetComponent<CharacterController>();
             _onSkillStartedHandler = OnSkillStarted;
             _onPresenceChangedHandler = OnPresenceChanged;
+            _onHitCongiremdHandler = OnHitConfirmed;
         }
 
         public void InitializeForSquad(
@@ -96,6 +109,14 @@ namespace Project.View.Player
         {
             EventBus.Subscribe(_onSkillStartedHandler);
             EventBus.Subscribe(_onPresenceChangedHandler);
+            EventBus.Subscribe(_onHitCongiremdHandler);
+        }
+
+        private void OnDisable()
+        {
+            EventBus.Unsubscribe(_onSkillStartedHandler);
+            EventBus.Unsubscribe(_onPresenceChangedHandler);
+            EventBus.Unsubscribe(_onHitCongiremdHandler);
         }
 
         private void Start()
@@ -121,12 +142,6 @@ namespace Project.View.Player
             {
                 ApplyPresenceVisual(_sim.CurrentPresence, playVanishVfx: false);
             }
-        }
-
-        private void OnDisable()
-        {
-            EventBus.Unsubscribe(_onSkillStartedHandler);
-            EventBus.Unsubscribe(_onPresenceChangedHandler);
         }
 
         private void OnDestroy()
@@ -199,9 +214,45 @@ namespace Project.View.Player
             // 2. 如果有綁定動畫控制器，就把邏輯算出的動作狀態餵給 Animator
             if(animator != null)
             {
+                // 1. 局部卡肉計時（僅壓低自身 Animator.speed，不干擾全域時鐘與攝影機）
+                if(_hitstopRemainingSec > 0f)
+                {
+                    _hitstopRemainingSec -= Time.unscaledDeltaTime;
+                    animator.speed = _hitstopRemainingSec > 0f ? hitstopAnimatorSpeed : 1f;
+                }
+                else if(animator.speed != 1f)
+                {
+                    animator.speed = 1f;
+                }
+
+                bool isInSkill = _sim.ActionHfsm.CurrentSkill != null;
+                bool isDodging = _sim.CurrentState == BasicActionState.Dodge;
+
+                // 2. 更新 2D BlendTree 移動參數
                 animator.SetFloat(HashMoveX, _sim.AnimMoveLocal.x, 0.08f, Time.unscaledDeltaTime);
                 animator.SetFloat(HashMoveY, _sim.AnimMoveLocal.y, 0.08f, Time.unscaledDeltaTime);
-                animator.SetBool(HashIsDodging, _sim.CurrentState == BasicActionState.Dodge);
+                animator.SetBool(HashIsDodging, isDodging);
+
+                if(isDodging && !_wasDodging)
+                {
+                    _hitstopRemainingSec = 0f;
+                    animator.speed = 1f;
+                    if(animator.HasState(0, HashDodge))
+                    {
+                        animator.CrossFadeInFixedTime(HashDodge, 0.05f, 0, 0f);
+                    }
+                }
+                // 4. 招式自然收招或被移動取消：平滑切回 Locomotion BlendTree
+                else if(_wasInSkill && !isInSkill && !isDodging)
+                {
+                    if(animator.HasState(0, HashLocomotion))
+                    {
+                        animator.CrossFadeInFixedTime(HashLocomotion, 0.1f, 0);
+                    }
+                }
+
+                _wasDodging = isInSkill;
+                _wasDodging = isDodging;
             }
         }
 
@@ -255,7 +306,14 @@ namespace Project.View.Player
         {
             if(evt.CharacterEntityId != characterEntityId) return;
 
-            Debug.Log($"[Skill] 出招：{evt.SkillId} | Action={evt.ActionState} | Heavy={evt.IsHeavyAttack}");
+            // 新招式起手或連段取消時，立即解除前一段殘留卡肉，維持切招爽脆度
+            _hitstopRemainingSec = 0f;
+            if(animator != null) animator.speed = 1f;
+
+            if(enableDebugLogs)
+            {
+                Debug.Log($"[Skill] 出招：{evt.SkillId} | Action={evt.ActionState} | Heavy={evt.IsHeavyAttack}");
+            }
 
             if(animator != null && evt.AnimatorStateHash != 0 && animator.HasState(0, evt.AnimatorStateHash))
             {
@@ -292,6 +350,19 @@ namespace Project.View.Player
             if(_cc != null)
             {
                 _cc.enabled = visible;
+            }
+        }
+        
+        private void OnHitConfirmed(CombatHitConfirmedEvent evt)
+        {
+            // 僅對本次出招命中敵人的攻擊者套用局部卡肉（不動全域 Time.timeScale）
+            if(evt.AttackerEntityId != characterEntityId || evt.HitstopTicks <= 0) return;
+
+            float duration = evt.HitstopTicks * GameSimulation.FixedDeltaTime;
+
+            if(duration > _hitstopRemainingSec)
+            {
+                _hitstopRemainingSec = duration;
             }
         }
         
