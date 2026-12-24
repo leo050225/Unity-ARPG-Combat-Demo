@@ -35,6 +35,9 @@ namespace Project.Core.FrameRate
         private const string PreKeyMode = "Settings_FrameRateMode";
         private const string PreKeyVSync = "Settings_VSyncEnable";
 
+        public static FrameRateController Active{get; private set;}
+        public static void SetActiveInstance(FrameRateController instance) => Active = instance;
+
         // 當前幀數
         public FrameRateMode CurrentMode {get; private set;} = FrameRateMode.Unlimited;
 

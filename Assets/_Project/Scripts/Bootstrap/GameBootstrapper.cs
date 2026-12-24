@@ -86,7 +86,7 @@ namespace Project.Bootstrap
             ObjectPoolMgr?.ClearAll();
             ObjectPoolMgr.SetActiveInstance(null);
             ResourceMgr.ReleaseSceneAssets();
-
+            FrameRateController.SetActiveInstance(null);
         }
 
         /// <summary>
@@ -100,6 +100,7 @@ namespace Project.Bootstrap
             // 初始化多幀控制器
             FrameRateCtl = new FrameRateController();
             FrameRateCtl.Initialize();
+            FrameRateController.SetActiveInstance(FrameRateCtl);
 
             // 初始化 Addressables 引用計數資源管理器
             ResourceMgr = new ResourceMgr();

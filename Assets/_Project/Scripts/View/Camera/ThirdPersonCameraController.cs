@@ -40,6 +40,11 @@ namespace Project.View.Camera
         private bool _isLockedOn;               // 是否鎖敵
         private ILockableTarget _lockTarget;    // 鎖定的敵人位置
         private Vector3 _lockTargetFallbackPos; // 鎖定的保底位置 防止未綁定前空座標
+
+        private float _shakeRemaining;
+        private float _shakeDuration;
+        private float _shakeAmplitude;
+        private float _shakeClock;
         
         /// <summary>
         /// 攝影機前方向量在 XZ 水平面上的單位投影
@@ -210,8 +215,36 @@ namespace Project.View.Camera
                                 targetDistance :
                                 Mathf.Lerp(_currentDistance, targetDistance, 1f - Mathf.Exp(-10 * Time.unscaledDeltaTime));
             
-            // 一次底層原生呼叫同時寫入最終世界座標（錨點 + 後退方向 * 實際臂長）與旋轉，減少 Transform 矩陣重算次數
-            transform.SetPositionAndRotation(pivotPos + backDir * _currentDistance, camRot);
+            Vector3 finalPos = pivotPos + backDir * _currentDistance;
+
+            if(_shakeRemaining > 0f)
+            {
+                float dt = Time.unscaledDeltaTime;
+                _shakeRemaining -= dt;
+                if(_shakeRemaining > 0f)
+                {
+                    _shakeClock += dt * 80f;
+                    float decay = _shakeRemaining / _shakeDuration;
+                    Vector3 right = camRot * Vector3.right;
+                    Vector3 up = camRot * Vector3.up;
+                    finalPos += right * (Mathf.Sin(_shakeClock) * _shakeAmplitude * decay)
+                                + up * (Mathf.Cos(_shakeClock * 1.25f) * _shakeAmplitude * 0.7f * decay);
+                }
+            }
+
+            transform.SetPositionAndRotation(finalPos, camRot);
+        }
+    
+        public void AddShake(float ampliude, float duration)
+        {
+            if(ampliude <= 0.1f || duration <= 0f) return;
+
+            if(ampliude >= _shakeAmplitude || _shakeAmplitude <= 0f)
+            {
+                _shakeAmplitude = ampliude;
+                _shakeDuration = duration;
+                _shakeRemaining = duration;
+            }
         }
     }
 }
