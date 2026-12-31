@@ -4,7 +4,6 @@ namespace Project.Core.Events
 {
     /// <summary>
     /// 遊戲世界區域類型
-    /// 用於區域規則
     /// </summary>
     public enum WorldZoneType : byte
     {
@@ -13,18 +12,8 @@ namespace Project.Core.Events
     }
 
     /// <summary>
-    /// 基礎動作狀態
-    /// </summary>
-    public enum BasicActionState : byte
-    {
-        Idle = 0,
-        Walk = 1,
-        Run = 2,
-        Dodge = 3,
-    }
-
-    /// <summary>
-    /// 玩家切換安全區/戰鬥區時 廣播
+    /// 玩家切換區域時由 Simulation 廣播
+    /// 供 View 層同步響應區域規則變化
     /// </summary>
     public readonly struct ZoneChangeEvent
     {
@@ -38,6 +27,7 @@ namespace Project.Core.Events
 
     /// <summary>
     /// 中鍵鎖定目標變更時 廣播(TargetId == 0 代表解除鎖定)
+    /// 供攝影機與 UI 準心同步追蹤目標
     /// </summary>
     public readonly struct LockOnTargetChangedEvent
     {
@@ -52,14 +42,15 @@ namespace Project.Core.Events
     }
 
     /// <summary>
-    /// 玩家基礎動作狀態切換時廣播，供表現層驅動動畫與音效
+    /// 玩家基礎動作狀態切換時廣播供表現層
+    /// 驅動動畫與音效
     /// </summary>
     public readonly struct PlayerActionStateChangedEvent
     {
-        public readonly BasicActionState PreviousState;
-        public readonly BasicActionState CurrentState;
+        public readonly ActionStateId PreviousState;
+        public readonly ActionStateId CurrentState;
 
-        public PlayerActionStateChangedEvent(BasicActionState prev, BasicActionState curr)
+        public PlayerActionStateChangedEvent(ActionStateId prev, ActionStateId curr)
         {
             PreviousState = prev;
             CurrentState = curr;

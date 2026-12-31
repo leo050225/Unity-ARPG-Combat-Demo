@@ -3,6 +3,10 @@ using UnityEngine;
 
 namespace Project.Core.FrameRate
 {
+    /// <summary>
+    /// 支援的目標幀率檔位
+    /// 正整數代表鎖定上限，-1 代表不限幀率
+    /// </summary>
     public enum FrameRateMode
     {
         Fps30 = 30,
@@ -11,8 +15,9 @@ namespace Project.Core.FrameRate
     }
     
     /// <summary>
-    /// 幀率或 VSync 設定變更時廣播的 0 GC 唯讀結構體事件。
-    /// 供後續的 F1 效能面板與 ESC 設定選單訂閱，實現資料與 UI 自動同步。
+    ///【跨層事件】
+    /// 當目標幀率檔位或 VSync 開關發生變更時廣播
+    /// 不需每幀輪詢就能即時刷新顯示狀態
     /// </summary>
     public readonly struct FrameRateChangeEvent
     {
@@ -27,18 +32,19 @@ namespace Project.Core.FrameRate
     }
 
     /// <summary>
-    /// 負責管理「30 / 60 / 無限制」三檔幀率上限與垂直同步（VSync）的互斥控制，
-    /// 並透過 PlayerPrefs 將玩家偏好持久化至本機。
+    /// 畫面幀率與垂直同步（VSync）控制器
     /// </summary>
     public sealed class FrameRateController
     {
+        // 本機儲存鍵名
         private const string PreKeyMode = "Settings_FrameRateMode";
         private const string PreKeyVSync = "Settings_VSyncEnable";
 
+        // 靜態存取
         public static FrameRateController Active{get; private set;}
         public static void SetActiveInstance(FrameRateController instance) => Active = instance;
 
-        // 當前幀數
+        // 當前幀數檔位 
         public FrameRateMode CurrentMode {get; private set;} = FrameRateMode.Unlimited;
 
         // 是否開啟垂直同步
@@ -54,17 +60,18 @@ namespace Project.Core.FrameRate
             bool savedVSync = PlayerPrefs.GetInt(PreKeyVSync, 0) == 1;
 
             // 防禦性轉換：若外部篡改或存檔異常，一律安全回退至 Fps60
-            // CurrentMode = savedMode switch
-            // {
-            //     (int)FrameRateMode.Fps30 => FrameRateMode.Fps30,
-            //     (int)FrameRateMode.Unlimited => FrameRateMode.Unlimited,
-            //     _ => FrameRateMode.Fps60
-            // };
+            CurrentMode = savedMode switch
+            {
+                (int)FrameRateMode.Fps30 => FrameRateMode.Fps30,
+                (int)FrameRateMode.Unlimited => FrameRateMode.Unlimited,
+                _ => FrameRateMode.Fps60
+            };
 
-            // 初始化還原時不需要再寫回磁碟（saveToPrefs: false
+            // 初始化
+            // saveToPrefs: false 避免剛開機讀檔又重複寫入磁碟
             if(savedVSync)
             {
-                SetVSync(true, saveToPrefs: false);
+                SetVSync(enabled: true, saveToPrefs: false);
             }
             else
             {
@@ -120,11 +127,10 @@ namespace Project.Core.FrameRate
             }
 
             EventBus.Publish(new FrameRateChangeEvent(CurrentMode, IsVSyncEnabled));
-            Debug.Log($"[FrameRateController] VSync={(enabled ? "ON" : "OFF")}, Mode={CurrentMode}");
         }
 
         /// <summary>
-        /// 將目前設定寫入本機並立刻刷新磁碟
+        /// 將目前的幀率檔位與 VSync 開關寫入本機設定並強制落盤
         /// </summary>
         private void SavePreferences()
         {

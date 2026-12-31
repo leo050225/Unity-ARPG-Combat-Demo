@@ -9,14 +9,14 @@ using UnityEngine.ResourceManagement.AsyncOperations;
 namespace Project.Core.Resources
 {
     /// <summary>
-    /// 給 F1 除錯面板看的「單一資源狀態小卡」。
+    /// 單一追蹤資源的唯讀除錯快照
     /// </summary>
     public readonly struct AssetDebugInfo
     {
-        public readonly string Key;         // 資源名
-        public readonly int RefCount;       // 使用此資源的地方數量
-        public readonly bool IsPersistent;  // 是否為跨場景資源
-        public readonly bool IsLoad;        // 是否讀取完畢
+        public readonly string Key;         // Addressables 資源鍵名
+        public readonly int RefCount;       // 目前活躍的引用次數
+        public readonly bool IsPersistent;  // 是否標記為跨場景常駐
+        public readonly bool IsLoad;        // 對應的 AsyncOperationHandle 是否有效且已完成載入
 
         public AssetDebugInfo(string key, int count, bool isPersisent, bool isLoad)
         {
@@ -32,61 +32,63 @@ namespace Project.Core.Resources
     /// </summary>
     public interface IResourceMgr
     {
+        /// <summary>非同步載入並遞增指定 Key 的引用計數</summary>
         Task<T> LoadAssetAsync<T>(string key, CancellationToken cancellationToken = default, bool isPersistnet = false)
             where T : UnityEngine.Object;
+
+        /// <summary>遞減指定 Key 的引用計數；當計數歸零時立即釋放底層 Addressables Handle</summary>
         void Release(string key);
+
+        /// <summary>切換場景時強制清理所有「非常駐」場景資源，並針對未歸零的殘留項目輸出洩漏警告</summary>
         void ReleaseSceneAssets();
+        
+        /// <summary>將目前追蹤中的所有資源狀態寫入外部提供的複用清單，供除錯介面零配置讀取</summary>
         void FillDebugSnapshot(List<AssetDebugInfo> buffer);
     }
 
     /// <summary>
-    /// 統一管理 Addressables 資源的「借還櫃台」。
-    /// 核心功能：
-    /// 1. 記帳管理（RefCount）：借一次 +1、還一次 -1，沒人用了（歸零）才真正釋放記憶體。
-    /// 2. 避免重複載入：如果 A 和 B 同時要同一份資源，直接共用同一份 Handle，不重複讀硬碟。
-    /// 3. 切場安全防漏：配合 CancellationToken，如果在讀硬碟讀到一半突然換場景，讀完的當下會立刻自動釋放。
+    /// 基於 Addressables 的集中式資源管理器
     /// </summary>
     public sealed class ResourceMgr : IResourceMgr
     {
         /// <summary>
-        /// 單筆紀錄 紀錄目前資源狀態
+        /// 內部資源追蹤條
+        /// 封裝單一 Addressables Key 對應的底層控制柄與引用狀態
         /// </summary>
         private sealed class AssetEntry
         {
             public string Key;
-            public AsyncOperationHandle Handle; // Addressables 底層的載入控制柄（釋放時要靠它）
-            public int RefCount;
-            public bool IsPersistent;
+            public AsyncOperationHandle Handle; // 以非泛型 Handle 儲存，讓不同型別的資源能統一放進同一個 Dictionary
+            public int RefCount;                // 活躍持有者數量
+            public bool IsPersistent;           // 一旦標記為 true，切場清場時將跳過此條目
         }
 
-        // 用「資源名稱 Key」追蹤所有活躍中的資源條目
+        // 活躍資源總表 Key -> 追蹤條目
         private readonly Dictionary<string, AssetEntry> _entries = new Dictionary<string, AssetEntry>(64);
 
-        // 換場景清場時暫用的名單
+        // 切場清場專用的複用暫存名單
         private readonly List<string> _tempReleaseKeys = new List<string>(32);
         
         /// <summary>
-        /// 異步借用資源
+        /// 非同步申請資源
+        /// 成功返回資產前會先佔用 1 份引用計數
+        /// 若途中取消、載入失敗或型別不符，皆會保證自動回滾計數
         /// </summary>
-        /// <typeparam name="T">你要拿的資源型別（例如 GameObject、AudioClip）。</typeparam>
-        /// <param name="key">在 Addressables 裡設定的資源名稱。</param>
-        /// <param name="cancellationToken">場景的取消通知單（通常傳入 GameBootstrapper.Instance.CurrentSceneToken）。</param>
-        /// <param name="isPersistent">填 true 代表跨場景常駐不釋放；預設 false 代表切場就會被清理。</param>
         public async Task<T> LoadAssetAsync<T>(
             string key,
             CancellationToken cancellationToken = default,
             bool isPersisent = false) where T : UnityEngine.Object
         {
-            // 沒名字返回
+            // 空鍵返回
             if(string.IsNullOrEmpty(key))
             {
                 throw new ArgumentException("Addressable key 不可為空。", nameof(key));
             }
 
-            // 檢查是否已經取消載入
+            // 在動到引用計數與發起底層載入前，先檢查請求是否已被取消
             cancellationToken.ThrowIfCancellationRequested();
 
-            // 1. 檢查是否已經在追蹤此資源
+            // 1. 查表複用或建立新追蹤條目
             AssetEntry entry;
             if(_entries.TryGetValue(key, out entry))
             {
@@ -100,8 +102,7 @@ namespace Project.Core.Resources
             }
             else
             {
-                // 之前沒有追蹤過
-                // // 正式叫 Addressables 開始非同步讀檔和登記
+                // 首次載入 向 Addressables 發起非同步讀取並建立追蹤紀錄
                 AsyncOperationHandle<T> typeHandle = Addressables.LoadAssetAsync<T>(key);
                 entry = new AssetEntry
                 {
@@ -113,22 +114,19 @@ namespace Project.Core.Resources
                 _entries.Add(key, entry);
             }
 
-            // 如果出錯或取消，剛才 +1 的帳是不是已經扣回來了
-            // 防止底下 if 扣過一次、跑到 catch 又不小心多扣一次
+            // 回滾防重入旗標：標記本次請求剛才 +1 的 RefCount 是否已在 try 區塊中歸還，
+            // 避免 try 內手動 Release 後拋出例外，進入 catch 又被錯誤多扣一次計數
             bool hasRolledBack = false;
 
             try
             {
-                // 等待讀取完資源
+                // 2.若底層 Handle 尚未完成 非同步等待至完成
                 if(!entry.Handle.IsDone)
                 {
                     await entry.Handle.Task;
                 }
 
-                // 從await結束等待
-                // 檢查是否這度期間已經切場景等
-                // 如果這資源已經不用 需要刪減剛才加的次數
-                // 最後拋出中斷
+                // 3.await 恢復執行後，立即檢查等待期間是否發生切場／取消
                 if(cancellationToken.IsCancellationRequested)
                 {
                     Release(key);
@@ -136,10 +134,10 @@ namespace Project.Core.Resources
                     cancellationToken.ThrowIfCancellationRequested();
                 }
 
-                // 如果Key錯誤、資源沒打包，會是失敗狀態
-                // 先刪減計數
+                // 4. 確認 Addressables 載入結果狀態
                 if(entry.Handle.Status != AsyncOperationStatus.Succeeded)
                 {
+                    // 必須在 Release 釋放 Handle 之前先取出內部例外，否則釋放後 Handle 失效將無法讀取
                     Exception loadEx = entry.Handle.OperationException;
                     Release(key);
                     hasRolledBack = true;
@@ -147,14 +145,13 @@ namespace Project.Core.Resources
                         $"[ResourceManager] 載入資源失敗 Key={key}", loadEx);
                 }
 
-                // 確認載入的資源是否是正確的 是的話返回
+                // 5. 驗證實際載入的物件型別與泛型參數 T 是否相符
                 if(entry.Handle.Result is T typedAsset)
                 {
                     return typedAsset;
                 }
 
-                // 如果型別對不上
-                // 刪減計數
+                // 型別不符 回滾本次請求的引用計數
                 Release(key);
                 hasRolledBack = true;
                 throw new InvalidCastException(
@@ -173,8 +170,8 @@ namespace Project.Core.Resources
         }
 
         /// <summary>
-        /// 歸還資源
-        /// 當使用者為0時 從記憶體釋放此資源
+        /// 歸還單次資源引用
+        /// RefCount 降至 0時 從記憶體釋放此資源
         /// </summary>
         public void Release(string key)
         {
@@ -197,9 +194,7 @@ namespace Project.Core.Resources
         }
 
         /// <summary>
-        /// 切換場景時的「總清場兜底功能」：把所有非常駐（IsPersistent == false）的場景資源強制清光。
-        /// 正常情況下，物件池和腳本在切場前應該都會自己還完（RefCount == 0）；
-        /// 如果這裡還有掃到 RefCount > 0，會印出黃字警告，幫你抓出是哪份資源「借了沒還」。
+        /// 切場兜底清理
         /// </summary>
         public void ReleaseSceneAssets()
         {
@@ -220,7 +215,7 @@ namespace Project.Core.Resources
                 string key = _tempReleaseKeys[i];
                 if(_entries.TryGetValue(key, out AssetEntry entry))
                 {
-                    // 抓漏 代表還有資源在場上使用
+                    // 抓漏
                     if(entry.RefCount > 0)
                     {
                         Debug.LogWarning(
@@ -234,13 +229,12 @@ namespace Project.Core.Resources
                     }
                 }
             }
-
             _tempReleaseKeys.Clear();
         }
 
         /// <summary>
-        /// 把目前帳本裡的資源狀況，填入外部傳進來的 buffer 清單中（給 F1 除錯面板顯示用）。
-        /// 由外部傳入 List 重複利用，而不是在這裡 new List 回傳，可以徹底避免產生 GC。
+        /// 匯出當前資源追蹤表的狀態快照至呼叫端傳入的 buffer
+        /// 用「呼叫端提供並複用 List」的模式，確保除錯面板定期刷新時零配置
         /// </summary>
         public void FillDebugSnapshot(List<AssetDebugInfo> buffer)
         {

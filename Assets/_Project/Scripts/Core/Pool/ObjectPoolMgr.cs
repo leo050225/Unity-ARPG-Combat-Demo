@@ -8,7 +8,7 @@ using UnityEngine;
 namespace Project.Core.Pool
 {
     /// <summary>
-    /// 池化物件可選實作的生命週期回調介面。
+    /// 池化物件可選實作的生命週期回調介面
     /// </summary>
     public interface IPoolable
     {
@@ -21,6 +21,9 @@ namespace Project.Core.Pool
     /// </summary>
     public sealed class ObjectPoolMgr
     {
+        /// <summary>
+        /// 單一種 Prefab 對應的獨立池桶
+        /// </summary>
         private sealed class PoolBucket
         {
             public string AssetKey;
@@ -33,18 +36,19 @@ namespace Project.Core.Pool
             public readonly HashSet<GameObject> ActiveSet = new HashSet<GameObject>();
         }
 
+        // 底層資源管理器
         private readonly IResourceMgr _resourceMgr;
-        private readonly Transform _poolRoot; // 掛在 DontDestroyOnLoad 底下的統一收容節點，保持 Hierarchy 整潔
+        // 統一收納閒置物件的場景父節點
+        private readonly Transform _poolRoot;
         
         // 對應物件池桶
         private readonly Dictionary<string, PoolBucket> _buckets = new Dictionary<string, PoolBucket>(32);
     
         // 實例 InstanceID -> 所屬 AssetKey 的反向索引表
-        // 使用 int 型別的 GetInstanceID() 當鍵，讓 Despawn(go) 達到 O(1) 查找、0 GC 且呼叫端不必記住 Key。
         private readonly Dictionary<EntityId,string> _instanceToKey = new Dictionary<EntityId, string>();
 
+        // 靜態存取
         public static ObjectPoolMgr Active {get; private set;}
-
         public static void SetActiveInstance(ObjectPoolMgr instance) => Active = instance;
 
         public ObjectPoolMgr(IResourceMgr resourceMgr, Transform poolRoot)
@@ -54,7 +58,7 @@ namespace Project.Core.Pool
         }
 
         /// <summary>
-        /// 非同步預載 Prefab 並預先實例化指定數量的閒置物件放入池中。
+        /// 非同步預載 Prefab 並預先實例化指定數量的閒置物件放入池中
         /// </summary>
         public async Task PrewarmAsync(string assetKey, int count, CancellationToken cancellationToken = default)
         {
@@ -66,21 +70,23 @@ namespace Project.Core.Pool
                 // 若預熱中途發生切場，立刻中斷迴圈
                 cancellationToken.ThrowIfCancellationRequested();
 
-                GameObject instance = CreatNewInstance(bucket);
+                GameObject instance = CreateNewInstance(bucket);
                 instance.SetActive(false);
                 bucket.InactiveQueue.Enqueue(instance);
             }
         }
 
         /// <summary>
-        /// 從物件池非同步取出一個實例
+        /// 非同步取出物件實例：若尚未建桶會自動向 IResourceMgr 載入模板後再生成
+        /// 適用於允許等待載入的非熱路徑（如初始化階段或動態載入道具）
         /// </summary>
         public async Task<GameObject> SpawnAsync(
             string assetKey,
             Vector3 position,
             Quaternion rotation,
             Transform parent = null,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default
+            )
         {
             PoolBucket bucket = await GetOrCreateBucketAsync(assetKey, cancellationToken);
             if(bucket == null) return null;
@@ -88,8 +94,12 @@ namespace Project.Core.Pool
             return SpawnInternal(bucket, position, rotation, parent);
         }
         
+        /// <summary>
+        /// 同步零等待取出物件實例
+        /// 呼叫前必須確保該 assetKey 已經過 PrewarmAsync 建桶；若找不到對應池桶會報錯並回傳 null
+        /// </summary>
         public GameObject SpawnPrewarmed(
-            String assetKey,
+            string assetKey,
             Vector3 position,
             Quaternion rotation,
             Transform parent = null
@@ -105,7 +115,7 @@ namespace Project.Core.Pool
         }
 
         /// <summary>
-        /// 將活躍中的 GameObject 歸還回原本所屬的物件池並停用。
+        /// 將場上活躍物件歸還回原所屬池桶
         /// </summary>
         public void Despawn(GameObject instance)
         {
@@ -168,7 +178,8 @@ namespace Project.Core.Pool
         }
 
         /// <summary>
-        /// 取得現有池桶；若不存在則向 ResourceManager 非同步載入 Prefab 並建立新桶。
+        /// 取得指定 Key 的既有池桶；若不存在則非同步載入 Prefab 並建立新桶
+        /// 內建併發去重檢核，確保每個池桶在 IResourceMgr 裡精準只佔用 1 份引用計數
         /// </summary>
         private async Task<PoolBucket> GetOrCreateBucketAsync(string assetKey, CancellationToken cancellationToken)
         {
@@ -199,14 +210,16 @@ namespace Project.Core.Pool
         }
 
         /// <summary>
-        /// 從指定池桶取出（或自動擴容新建）實例並設定座標、旋轉與父節點。
+        /// 實際執行取件流程
+        /// 優先從閒置佇列複用，佇列耗盡時自動動態擴容
+        /// 設定父節點與世界座標後啟用物件，登記為活躍並觸發 IPoolable.OnSpawned()
         /// </summary>
         private GameObject SpawnInternal(PoolBucket bucket, Vector3 position, Quaternion rotation, Transform parnet)
         {
             // 若閒置佇列有貨就直接複用；若耗盡則動態擴容生成新實例
             GameObject instance = bucket.InactiveQueue.Count > 0 ? 
                 bucket.InactiveQueue.Dequeue() :
-                CreatNewInstance(bucket);
+                CreateNewInstance(bucket);
 
             Transform tr = instance.transform;
             tr.SetParent(parnet, false);
@@ -225,11 +238,11 @@ namespace Project.Core.Pool
         }
 
         /// <summary>
-        /// 依池桶模板實例化新物件並登記其 InstanceID 反向映射。
+        /// 依池桶模板實例化新物件並登記其 InstanceID 反向映射
         /// </summary>
-        private GameObject CreatNewInstance(PoolBucket bucket)
+        private GameObject CreateNewInstance(PoolBucket bucket)
         {
-            GameObject go = GameObject.Instantiate(bucket.PrefabTemplate, _poolRoot);
+            GameObject go = UnityEngine.Object.Instantiate(bucket.PrefabTemplate, _poolRoot);
             _instanceToKey[go.GetEntityId()] = bucket.AssetKey;
             return go;
         }

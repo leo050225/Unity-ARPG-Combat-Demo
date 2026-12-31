@@ -13,21 +13,27 @@ namespace Project.Core.Events
         /// </summary>
         private static class Channel<T> where T : struct
         {
+            // 目前監聽
             private static readonly List<Action<T>> Listeners = new List<Action<T>>(8);
+            // 延遲用
             private static readonly List<Action<T>> PendingAdd = new List<Action<T>>(4);
             private static readonly List<Action<T>> PendingRemove = new List<Action<T>>(4);
-            private static bool _isPublishing;
+            private static bool _isPublishing;  // 鎖定 是否在派發事件
 
             static Channel()
             {
                 ClearAction.Add(Clear);
             }
 
+            /// <summary>
+            /// 註冊監聽
+            /// </summary>
             public static void AddListener(Action<T> listener)
             {
+                // 目前鎖定 延遲註冊
                 if(_isPublishing)
                 {
-                    // 派發期間延遲加入，避免修改正在遍歷的集合
+                    
                     PendingRemove.Remove(listener);
                     if(!PendingAdd.Contains(listener))
                     {
@@ -42,8 +48,12 @@ namespace Project.Core.Events
                 }
             }
 
+            /// <summary>
+            /// 移除監聽
+            /// </summary>
             public static void RemoveListener(Action<T> listener)
             {
+                // 目前鎖定 延遲鎖定
                 if(_isPublishing)
                 {
                     PendingAdd.Remove(listener);
@@ -57,6 +67,9 @@ namespace Project.Core.Events
                 Listeners.Remove(listener);
             }
 
+            /// <summary>
+            /// 觸發所有監聽
+            /// </summary>
             public static void Invoke(in T evt)
             {
                 if(Listeners.Count == 0) return;
@@ -79,12 +92,13 @@ namespace Project.Core.Events
                 finally
                 {
                     _isPublishing = false;
+                    // 結算所有延遲處理
                     FlushPendingChange();
                 }
             }
 
             /// <summary>
-            /// 廣播期間累積的延遲移除與延遲加入請求一次性套用到 Listeners
+            /// 結算延遲
             /// </summary>
             private static void FlushPendingChange()
             {
@@ -111,7 +125,7 @@ namespace Project.Core.Events
             }
 
             /// <summary>
-            /// 清空此頻道的所有監聽
+            /// 清空所有監聽
             /// </summary>
             private static void Clear()
             {

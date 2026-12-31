@@ -16,10 +16,10 @@ MonoBehaviour:
   actionStateId: 20
   animatorStateName: Fist_N2
   isHeavyAttack: 0
-  startupSeconds: 0.1
-  activeSeconds: 0.1
-  branchSeconds: 0.2
-  recoverySeconds: 0.2
+  startupSeconds: 0.2
+  activeSeconds: 0.12
+  branchSeconds: 0.35
+  recoverySeconds: 0.25
   invincibleStartSeconds: 0
   invincibleEndSeconds: 0
   branchCancelTags: 62

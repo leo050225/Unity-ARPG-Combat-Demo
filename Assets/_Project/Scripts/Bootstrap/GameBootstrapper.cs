@@ -24,7 +24,7 @@ namespace Project.Bootstrap
 
         public static GameBootstrapper Instance {get; private set;}
 
-        // 子系統
+        // 常駐子系統
         public FrameRateController FrameRateCtl {get; private set;}
         public IResourceMgr ResourceMgr {get; private set;}
         public ObjectPoolMgr ObjectPoolMgr {get; private set;}
@@ -50,43 +50,25 @@ namespace Project.Bootstrap
 
             DontDestroyOnLoad(this);
 
-            // 相依
+            // 依嚴格相依順序裝配常駐基礎系統
             InitializeCoreSystems();
         }
 
+        /// <summary>
+        /// BootScene 專職基建初始化（無攝影機、無 UI)
+        /// 就緒後立即透過標準清場換場流程進入 HomeScene
+        /// </summary>
         private async void Start()
         {
-            // BootScene 只做純粹的基建初始化（無攝影機、無 UI），
-            // 初始化完畢後自動透過標準清場流程進入 HomeScene（Index 1）。
             await LoadSceneWithCleanupAsync(HomeSceneIndex);
         }
 
+        /// <summary>
+        /// 將時間傳入 固定步長模擬引擎
+        /// </summary>
         private void Update()
         {
-            // 餵入未經縮放的真實幀間隔時間（Time.unscaledDeltaTime）驅動 60Hz 模擬核心。
-            // 後續的「時空斷裂慢動作」與「局部卡肉」均在 Simulation 內部透過多時鐘係數處理，
-            // 絕不修改全域 Time.timeScale，避免連帶拖慢 UI 動畫或輸入採樣。
             Simulation?.Step(Time.unscaledDeltaTime);
-        }
-
-        private void OnApplicationQuit()
-        {
-            // 程式結束或 Unity Editor 退出 Play Mode 時的清理動作：
-            // 1. 取消所有進行中的非同步載入與背景任務（第 4 週也會於此處關閉原生 TCP Socket 防卡死 Editor）
-            _sceneCts?.Cancel();
-            _sceneCts?.Dispose();
-            _sceneCts = null;
-
-            // [新增] 退出 Play Mode 時清空靜態活躍模擬實例，防止關閉 Domain Reload 時殘留舊引用
-            GameSimulation.SetActiveInstance(null);
-            
-            SceneFlowService.Unregister();
-
-            EventBus.ClearAll();
-            ObjectPoolMgr?.ClearAll();
-            ObjectPoolMgr.SetActiveInstance(null);
-            ResourceMgr.ReleaseSceneAssets();
-            FrameRateController.SetActiveInstance(null);
         }
 
         /// <summary>
@@ -97,39 +79,40 @@ namespace Project.Bootstrap
             // 允許離開視窗繼續執行
             Application.runInBackground = true;
 
-            // 初始化多幀控制器
+            // 1. 初始化多幀率上限與 VSync 控制器並註冊靜態入口
             FrameRateCtl = new FrameRateController();
             FrameRateCtl.Initialize();
             FrameRateController.SetActiveInstance(FrameRateCtl);
 
-            // 初始化 Addressables 引用計數資源管理器
+            // 2. 初始化 Addressables 引用計數資源管理器
             ResourceMgr = new ResourceMgr();
 
-            // 收容跟節點初始化
+            // 3. 建立物件池回收根節點並掛在本常駐物件底下
             var poolRootGo = new GameObject("[ObjectPoolRoot]");
             poolRootGo.transform.SetParent(transform, false);
             
-            // 物件池初始化
+            // 4. 以建構子依賴注入方式建立物件池
             ObjectPoolMgr = new ObjectPoolMgr(ResourceMgr, poolRootGo.transform);
             ObjectPoolMgr.SetActiveInstance(ObjectPoolMgr);
 
-            // 初始化 模擬核心
+            // 5. 初始化 模擬核心
             Simulation = new GameSimulation
             {
                 IsPaused = false,
             };
-
-            // [新增] 將建立好的模擬核心註冊到 GameSimulation.Active，供 View 層合法存取
             GameSimulation.SetActiveInstance(Simulation);
 
-            // 建立首個場景的生命週期取消權杖來源
+            // 6. 建立初始場景的生命週期取消權杖來源
             _sceneCts = new CancellationTokenSource();
 
+            // 7. 依賴反轉關鍵：將換場方法註冊進 Core 層的 SceneFlowService
             SceneFlowService.Register(LoadSceneWithCleanupAsync);
         }
 
         /// <summary>
         /// 執行標準「切場四步清場協定」並以非同步方式載入目標場景
+        /// 暫停模擬與取消舊非同步任務 → 清空 EventBus → 清空物件池 → 釋放 Addressables 場景資產 →
+        /// 重置 Simulation → 非同步載入新場景 → 卸載殘餘未用資產 → 依目標場景決定是否恢復模擬推進。
         /// </summary>
         public async Task LoadSceneWithCleanupAsync(int targetSceneBuildIndex, Action<float> onProgress = null)
         {   
@@ -143,53 +126,71 @@ namespace Project.Bootstrap
                 // 前置 暫停邏輯模擬
                 Simulation.IsPaused = true;
 
-                // 馬上回收舊的 停止資源加載 並銷毀
-                // 並重新發新的
+                // 取消舊場景所有非同步載入（如特效預熱），並換發新場景權杖
                 _sceneCts?.Cancel();
                 _sceneCts?.Dispose();
                 _sceneCts = new CancellationTokenSource();
 
-                // 清空事件總管 切斷所有即將被銷毀的場景 UI / 角色對靜態事件頻道的委派訂閱
+                // 1. 清空全域 EventBus，徹底切斷即將銷毀的舊場景 UI／角色委派訂閱
                 EventBus.ClearAll();
 
-                // 清空物件池 歸還 Prefab 模板的引用計數
+                // 2. 清空物件池內所有實例，將對應 Prefab 模板的引用計數正確歸還給 ResourceMgr
                 ObjectPoolMgr.ClearAll();
 
-                // 釋放場景資產與審計殘留引用
+                // 3. 釋放場景級 Addressables 資產並執行殘留引用計數審計
                 ResourceMgr.ReleaseSceneAssets();
 
-                // 清空上一場景向模擬核心註冊的邏輯子系統
+                // 4. 重置 模擬核心
                 Simulation.Reset();
                 Simulation.IsPaused = true;
 
-                // 異步加載場景 
-                // 此階段會銷毀舊場景所有非跨場景物件
+                // 異步加載新場景 
                 AsyncOperation loadOp = SceneManager.LoadSceneAsync(targetSceneBuildIndex, LoadSceneMode.Single);
-                // 載入未完成 把控制權還給主線程 執行完剩下邏輯 下一幀繼續執行
                 while(loadOp != null && !loadOp.isDone)
                 {
                     onProgress?.Invoke(Mathf.Clamp01(loadOp.progress / 0.9f));
-                    await Task.Yield();
+                    await Task.Yield();// 丟給下一幀
                 }
 
-                // 異步卸載引擎底層未使用資產
+                // 回收舊場景殘留的底層原生資產
                 AsyncOperation unloadOp = Resources.UnloadUnusedAssets();
-                // 載入未完成 把控制權還給主線程 執行完剩下邏輯 下一幀繼續執行
                 while(unloadOp != null && !unloadOp.isDone)
                 {
                     await Task.Yield();
                 }
 
+                if(this == null) return;
                 Simulation.IsPaused = targetSceneBuildIndex != GameWorldSceneIndex;
 
                 onProgress?.Invoke(1f);
             }
             finally
             {
-                // 避免遊戲永遠卡死在無法切換場景的狀態
-                // 結束切換場景
                 _isTransitioning = false;
             }
+        }
+
+        /// <summary>
+        /// 程式關閉或 Unity Editor 結束 Play Mode 時的統一退場清理
+        /// </summary>
+         private void OnApplicationQuit()
+        {
+            // 1. 中止所有進行中的非同步載入與背景任務並釋放 CancellationTokenSource
+            _sceneCts?.Cancel();
+            _sceneCts?.Dispose();
+            _sceneCts = null;
+
+            // 2. 清空各模組靜態服務定位點與切場委派
+            GameSimulation.SetActiveInstance(null);
+            Instance = null;
+            SceneFlowService.Unregister();
+            
+            // 3. 依序清除事件訂閱、物件池實例、Addressables 場景句柄與幀率控制器參考
+            EventBus.ClearAll();
+            ObjectPoolMgr?.ClearAll();
+            ObjectPoolMgr.SetActiveInstance(null);
+            ResourceMgr?.ReleaseSceneAssets();
+            FrameRateController.SetActiveInstance(null);
         }
     }
 }

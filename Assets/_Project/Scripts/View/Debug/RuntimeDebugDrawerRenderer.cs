@@ -6,12 +6,11 @@ using UnityEngine.Rendering;
 namespace Project.View.Debuggubg
 {
     /// <summary>
-    /// F2 實機幾何繪製器（掛載於 GameWorldScene 場景管理器或 Main Camera）。
-    /// 按 F2 鍵切換開關，使用 URP endCameraRendering + GL.Lines 實現打包後可見且 0 GC 的線框繪製。
+    /// F2 實機幾何除錯線框繪製器
     /// </summary>
     public sealed class RuntimeDebugDrawerRenderer : MonoBehaviour
     {
-        private const int ArcSegments = 24; // 圓弧與圓形的線段細分數（24 段足夠平滑且頂點數極少）
+        private const int ArcSegments = 24; // 圓弧與圓形的線段細分數
 
         [Header("啟動時預設開啟 F2 可視化")]
         [SerializeField] private bool enableOnStart = false;
@@ -21,19 +20,30 @@ namespace Project.View.Debuggubg
         private void Awake() 
         {
             CreateLineMaterial();
-            RuntimeDebugDraw.IsEnable = enableOnStart;
+            RuntimeDebugDraw.IsEnabled = enableOnStart;
         }
 
-        private void OnEnable() {
+        /// <summary>
+        /// 啟用時向 URP 註冊「每台攝影機渲染結束後」的回呼掛鉤
+        /// </summary>
+        private void OnEnable() 
+        {
             RenderPipelineManager.endCameraRendering += OnEndCameraRandering;
         }
 
+        /// <summary>
+        /// 停用或切場景卸載時解除 URP 渲染回呼
+        /// 並清空所有殘留幾何命令
+        /// </summary>
         private void OnDisable() 
         {
             RenderPipelineManager.endCameraRendering -= OnEndCameraRandering;
             RuntimeDebugDraw.ClearAll();
         }
 
+        /// <summary>
+        /// 銷毀時顯式釋放帶有 HideAndDontSave 旗標的執行期材質
+        /// </summary>
         private void OnDestroy() 
         {
             if(_lineMaterial != null)
@@ -43,24 +53,31 @@ namespace Project.View.Debuggubg
             }
         }
 
+        /// <summary>
+        /// 監聽 F2 功能鍵動態切換除錯線框開關；關閉瞬間立刻清空緩衝避免舊圖元殘留在陣列中
+        /// </summary>
         private void Update() 
         {
             Keyboard kb = Keyboard.current;
             if(kb != null && kb.f2Key.wasPressedThisFrame)
             {
-                RuntimeDebugDraw.IsEnable = !RuntimeDebugDraw.IsEnable;
+                RuntimeDebugDraw.IsEnabled = !RuntimeDebugDraw.IsEnabled;
                 enableOnStart = !enableOnStart;
-                Debug.Log($"[F2 DebugDraw] {(RuntimeDebugDraw.IsEnable ? "已開啟" : "已關閉")}");
-                if(!RuntimeDebugDraw.IsEnable)
+                Debug.Log($"[F2 DebugDraw] {(RuntimeDebugDraw.IsEnabled ? "已開啟" : "已關閉")}");
+                if(!RuntimeDebugDraw.IsEnabled)
                 {
                     RuntimeDebugDraw.ClearAll();
                 }
             }
         }
 
+        /// <summary>
+        /// 於每渲染幀末段以真實時間（Time.unscaledTime）清理所有已逾期的幾何指令，
+        /// 確保慢動作或暫停狀態下除錯框仍按真實秒數自然消失
+        /// </summary>
         private void LateUpdate() 
         {
-            if(RuntimeDebugDraw.IsEnable)
+            if(RuntimeDebugDraw.IsEnabled)
             {
                 RuntimeDebugDraw.PruneExpired(Time.unscaledTime);
             }
@@ -71,30 +88,32 @@ namespace Project.View.Debuggubg
         /// </summary>
         private void OnEndCameraRandering(ScriptableRenderContext context, UnityEngine.Camera cam)
         {
-            if(!RuntimeDebugDraw.IsEnable || _lineMaterial == null) return;   
+            if(!RuntimeDebugDraw.IsEnabled || _lineMaterial == null) return;   
             // 只在「遊戲視窗（Game）」與「場景編輯視窗（SceneView）」繪製，避開反射探針、預覽視窗等雜項相機
             if(cam.cameraType != CameraType.Game && cam.cameraType != CameraType.SceneView) return;
 
+            // 緩衝區無指令 直接返回
             int total = RuntimeDebugDraw.LineCount + RuntimeDebugDraw.SectorCount + 
-                        RuntimeDebugDraw.CirecleCount + RuntimeDebugDraw.SphereCount;
+                        RuntimeDebugDraw.CircleCount + RuntimeDebugDraw.SphereCount;
             if(total == 0) return;
 
-            // 啟用線框材質的第 0 個 Shader Pass（GL 繪圖前必須先呼叫）
+            // 綁定純色線框材質的第 0 個 Pass（呼叫任何 GL 繪圖指令前必須先執行）
             _lineMaterial.SetPass(0);
 
             GL.PushMatrix();                                // 保存目前的 OpenGL/底層圖形矩陣堆疊，避免污染後續渲染
             GL.LoadProjectionMatrix(cam.projectionMatrix);  // 載入該攝影機的投影矩陣（透視／正交視錐）
             GL.modelview = cam.worldToCameraMatrix;         // 設定模型視圖矩陣為攝影機視角，使後續直接輸入「世界座標」即可繪製
-        
+            
+            // 開啟單一 GL.LINES 繪製批次：每連續提交 2 個 GL.Vertex 就會由 GPU 自動連成一條直線
             GL.Begin(GL.LINES);
 
-            DrawAllLines();
-            DrawAllSectors();
-            DrawAllCylinders();
-            DrawAllSpheres();
+            DrawAllLines();     // 繪製所有 3D 直線段（吸附線、射線檢測等）
+            DrawAllSectors();   // 繪製所有 XZ 水平扇形柱體（前向近戰判定框）
+            DrawAllCylinders(); // 繪製所有 XZ 水平圓柱體（360° AoE 判定框與殘留柱）
+            DrawAllSpheres();   // 繪製所有 3D 線框球體（瞬移／切人防卡牆落點檢測球）
 
-            GL.End();
-            GL.PopMatrix();
+            GL.End();           // 結束線段批次並統一提交給 GPU 繪製
+            GL.PopMatrix();     // 還原進入前保存的圖形矩陣堆疊，維持渲染管線狀態乾淨
         }
 
         /// <summary>
@@ -121,6 +140,7 @@ namespace Project.View.Debuggubg
                 ref readonly RuntimeDebugDraw.SectorCommand cmd = ref RuntimeDebugDraw.Sectors[i];
                 GL.Color(cmd.Color);
 
+                // 以 Atan2(x, z) 求出 ForwardXZ 相對於世界 +Z 軸的基準方位角，再往左右各展半角得到起訖弧度
                 float halfRad = cmd.HalfAngleDeg * Mathf.Deg2Rad;
                 float baseAngle = Mathf.Atan2(cmd.ForwardXZ.x, cmd.ForwardXZ.z);
                 float startAngle = baseAngle - halfRad;
@@ -149,9 +169,12 @@ namespace Project.View.Debuggubg
                 for(int s = 1; s<=ArcSegments; s++)
                 {
                     float angle = startAngle + step * s;
-                    Vector3 currOffset = new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * cmd.Radius;  // 算出當前弧線點偏移
-                    EmitSegment(bottomOrigin + prevOffset, bottomOrigin + currOffset);                         // 畫一段底面圓弧
+                    Vector3 currOffset = new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * cmd.Radius;
+
+                    // 複用同一組相對偏移，同步連出底面與頂面圓弧的一小段直線
+                    EmitSegment(bottomOrigin + prevOffset, bottomOrigin + currOffset);
                     EmitSegment(topOrigin + prevOffset, topOrigin + currOffset);
+
                     prevOffset = currOffset;
                 }
             }
@@ -165,13 +188,13 @@ namespace Project.View.Debuggubg
             const float twoPi = Mathf.PI * 2f;
             float step = twoPi / ArcSegments;
 
-            for(int i = 0; i<RuntimeDebugDraw.CirecleCount; i++)
+            for(int i = 0; i<RuntimeDebugDraw.CircleCount; i++)
             {
-                ref readonly RuntimeDebugDraw.CircleCommand cmd = ref RuntimeDebugDraw.CireCles[i];
+                ref readonly RuntimeDebugDraw.CircleCommand cmd = ref RuntimeDebugDraw.Circles[i];
                 GL.Color(cmd.Color);
 
-                Vector3 bottomCenter = cmd.Center;
-                Vector3 topCenter = cmd.Center + new Vector3(0f, cmd.Height, 0f);
+                Vector3 bottomCenter = cmd.Center;                                  // 底圓圓心世界座標
+                Vector3 topCenter = cmd.Center + new Vector3(0f, cmd.Height, 0f);   // 頂圓圓心世界座標
                 Vector3 prevOffset = new Vector3(0f, 0f, cmd.Radius);
 
                 for(int s = 1; s<=ArcSegments; s++)
@@ -179,11 +202,14 @@ namespace Project.View.Debuggubg
                     float angle = step * s;
                     Vector3 currOffset = new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle)) * cmd.Radius;
                     EmitSegment(bottomCenter + prevOffset, bottomCenter + currOffset);
-                
+
+                    // 若高度大於極小門檻才補畫頂圓與立柱；<= 0.01f 時僅保留單層地面平面圓
                     if(cmd.Height > 0.01f)
                     {
+                        // 複用同一組相對偏移，改加頂圓圓心，畫出頂圓對應的一小段直線
                         EmitSegment(topCenter + prevOffset, topCenter + currOffset);
-
+                        
+                        // 每隔 6 格畫 1 根垂直柱線
                         if(s % 6 == 0)
                         {
                             EmitSegment(bottomCenter + currOffset, topCenter + currOffset);
@@ -210,6 +236,7 @@ namespace Project.View.Debuggubg
                 Vector3 c = cmd.Center;
                 float r = cmd.Radius;
 
+                // 起點
                 Vector3 prevXZ = new Vector3(0f, 0f, r);
                 Vector3 prevXY = new Vector3(0f, r, 0f);
                 Vector3 prevYZ = new Vector3(0f, 0f, r);
@@ -220,14 +247,17 @@ namespace Project.View.Debuggubg
                     float sin = Mathf.Sin(a) * r;
                     float cos = Mathf.Cos(a) * r;
 
+                    // 將哪一軸固定填 0f，該大圓就會貼在另外兩軸構成的平面上
                     Vector3 currXZ = new Vector3(sin, 0f, cos);
                     Vector3 currXY = new Vector3(sin, cos, 0f);
                     Vector3 currYZ = new Vector3(0f, sin, cos);
 
+                    // 加上球心座標 c 平移至世界空間，送出三條直線段（上一個點 → 當前點）
                     EmitSegment(c + prevXZ, c + currXZ);
                     EmitSegment(c + prevXY, c + currXY);
                     EmitSegment(c + prevYZ, c + currYZ);
 
+                    // 終點交棒作為下一段的起點，接力繞完一整圈
                     prevXZ = currXZ;
                     prevXY = currXY;
                     prevYZ = currYZ;
@@ -245,7 +275,7 @@ namespace Project.View.Debuggubg
         }
 
         /// <summary>
-        /// 建立 GL.Lines 專用的內建純色 Shader 材質
+        /// 建立 GL繪圖用材質
         /// </summary>
         private void CreateLineMaterial()
         {

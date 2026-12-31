@@ -10,10 +10,15 @@ using UnityEngine;
 
 namespace Project.View.Player
 {
+    /// <summary>
+    /// 小隊在表現層的總調度控制器
+    /// </summary>
     [DefaultExecutionOrder(-25)]
     public sealed class SquadViewController : MonoBehaviour
     {
-        [Header("雙角色單位（0: 近戰武者拳系 ／ 1: 腿技戰士踢擊）")]
+        [SerializeField] private bool enableDebugLogs = false;
+
+        [Header("雙角色單位 0: 近戰武者拳系 / 1: 腿技戰士踢擊")]
         [SerializeField] private PlayerViewController fistUnit;
         [SerializeField] private PlayerViewController kickUnit;
 
@@ -27,16 +32,29 @@ namespace Project.View.Player
         [SerializeField] private WorldZoneType initiaZone = WorldZoneType.Lobby;
         [SerializeField] private float swapCooldownSeconds = 0.45f;
 
-        private PlayerViewController[] _units;
-        private TargetLockSystem _sharedLockSystem;
-        private SquadPresenceManager _squadMgr;
-        private Action<SquadSwappedEvent> _onSquadSwappedHandler;
-
+        // 小隊核心實例快取
+        private PlayerViewController[] _units;                      // 以槽位索引對照的表現層角色陣列
+        private TargetLockSystem _sharedLockSystem;                 // 鎖敵
+        private SquadPresenceManager _squadMgr;                     // 第二層在場權與切人純邏輯管理器
+        private Action<SquadSwappedEvent> _onSquadSwappedHandler;   // 預快取事件
+        
+        // 敵人清單
         private readonly List<ILockableTarget> _lockCandidates = new List<ILockableTarget>(32);
         private readonly List<ICombatTarget> _combatTargets = new List<ICombatTarget>(32);
 
-        public PlayerViewController ActievUnit => _units[_squadMgr.ActiveIndex];
+        // 場上主控角色單位
+        public PlayerViewController ActiveUnit => _squadMgr != null && _units != null 
+                        ? _units[_squadMgr.ActiveIndex]
+                        : null;
 
+        // 目前存活中的鎖定目標
+        public ILockableTarget CurrentLockTarget => _sharedLockSystem != null && _sharedLockSystem.HasTarget
+                                                    ? _sharedLockSystem.CurrentTarget
+                                                    : null;
+
+        /// <summary>
+        /// 小隊裝配流程 建立共用鎖敵系統
+        /// </summary>
         private void Awake()
         {
             if(fistUnit == null || kickUnit == null)
@@ -51,6 +69,7 @@ namespace Project.View.Player
             fistUnit.InitializeForSquad(this, _sharedLockSystem, _combatTargets, obstacleMask, groundMask);
             kickUnit.InitializeForSquad(this, _sharedLockSystem, _combatTargets, obstacleMask, groundMask);
 
+            // 建立第二層在場權總管
             _squadMgr = new SquadPresenceManager(
                 fistUnit.Simulation, kickUnit.Simulation, swapCooldownSeconds
             );
@@ -59,6 +78,7 @@ namespace Project.View.Player
             _onSquadSwappedHandler = OnSquadSwapped;
         }
 
+        // 訂閱
         private void OnEnable()
         {
             EventBus.Subscribe(_onSquadSwappedHandler);
@@ -70,25 +90,35 @@ namespace Project.View.Player
 
             _squadMgr.SetSquadZone(initiaZone);
 
-            cameraController?.SetFollowTarget(ActievUnit.VisualRootTransform, smoothTransition: false);
+            cameraController?.SetFollowTarget(ActiveUnit.VisualRootTransform, false);
         }
 
+        // 解除訂閱
         private void OnDisable()
         {
             EventBus.Unsubscribe(_onSquadSwappedHandler);
         }
 
+        /// <summary>
+        /// 每渲染幀統一收斂輸入並分派至當前主控角色：
+        /// 1. 優先檢核切人按鍵，若當幀成功切人，下方的鎖敵與輸入會直接路由到新上場的角色。
+        /// 2. 處理中鍵鎖敵並同步更新攝影機凝視目標。
+        /// 3. 將所有操作打包為純值型別 PlayerInputFrame，僅餵給當前唯一主控單位。
+        /// </summary>
         private void Update()
         {
             if(_squadMgr == null || inputMgr == null || cameraController == null) return;
 
+            // 1. 先處理無縫切人
             if(inputMgr.SwitchClassPressedThisFrame && GameSimulation.Active != null)
             {
                 _squadMgr.TryQuickSwap(GameSimulation.Active.CurrentTick, cameraController.ForwardXZ);
             }
+            
+            // 取得最新位置
+            PlayerViewController active = ActiveUnit;
 
-            PlayerViewController active = ActievUnit;
-
+            // 2. 鎖敵/解除鎖敵
             if(inputMgr.LockOnPressedThisFrame)
             {
                 _sharedLockSystem.ToggleLockOn(
@@ -101,6 +131,7 @@ namespace Project.View.Player
                 cameraController.SetLockTarget(_sharedLockSystem.CurrentTarget);
             }
 
+            // 3. 組裝當前幀輸入快照 傳入主控邏輯大腦
             var frameInput = new PlayerInputFrame
             {
                 MoveInput = inputMgr.MoveInput,
@@ -117,11 +148,18 @@ namespace Project.View.Player
             active.FeedInput(in frameInput);
         }
 
+        /// <summary>
+        /// 同步切換全隊所屬區域
+        /// PlayerViewController.SetZone 轉發
+        /// </summary>
         public void SetSquadZone(WorldZoneType zone)
         {
             _squadMgr?.SetSquadZone(zone);
         }
 
+        /// <summary>
+        /// 登記場上敵人或木樁至全隊共享的索敵清單
+        /// </summary>
         public void RegisterTarget(ILockableTarget target)
         {
             if(target == null) return;
@@ -132,6 +170,10 @@ namespace Project.View.Player
             }
         }
 
+        /// <summary>
+        /// 註銷陣亡或回池的場上目標
+        /// </summary>
+        /// <param name="target"></param>
         public void UnregisterTarget(ILockableTarget target)
         {
             if(target == null) return;
@@ -139,11 +181,17 @@ namespace Project.View.Player
             if(target is ICombatTarget combat) _combatTargets.Remove(combat);
         }
 
+        /// <summary>
+        /// 切人完成事件回呼
+        /// </summary>
         private void OnSquadSwapped(SquadSwappedEvent evt)
         {
             PlayerViewController incoming = _units[evt.IncomingSlotIndex];
             cameraController?.SetFollowTarget(incoming.VisualRootTransform, smoothTransition: true);
-            Debug.Log($"[QuickSwap] 無縫切人完成！Outgoing={evt.OutgoingEntityId} -> Incoming={evt.IncomingEntityId} (Slot {evt.IncomingSlotIndex})");
+            if(enableDebugLogs)
+            {
+                Debug.Log($"[QuickSwap] 無縫切人完成！Outgoing={evt.OutgoingEntityId} -> Incoming={evt.IncomingEntityId} (Slot {evt.IncomingSlotIndex})");
+            }
         }
     }
 }

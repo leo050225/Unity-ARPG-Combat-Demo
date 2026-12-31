@@ -16,10 +16,10 @@ MonoBehaviour:
   actionStateId: 20
   animatorStateName: Kick_N4
   isHeavyAttack: 1
-  startupSeconds: 0.12
-  activeSeconds: 0.1
-  branchSeconds: 0.18
-  recoverySeconds: 0.2
+  startupSeconds: 0.28
+  activeSeconds: 0.16
+  branchSeconds: 0.25
+  recoverySeconds: 0.32
   invincibleStartSeconds: 0
   invincibleEndSeconds: 0
   branchCancelTags: 62

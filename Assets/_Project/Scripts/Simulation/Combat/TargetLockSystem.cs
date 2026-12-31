@@ -1,29 +1,28 @@
 using System.Collections.Generic;
 using Project.Core.Events;
-using Unity.Mathematics;
 using UnityEngine;
 
 namespace Project.Simulation.Combat
 {
     /// <summary>
-    /// 可被鎖定的戰鬥目標輕量介面
+    /// 可被鎖定的戰鬥目標介面
     /// </summary>
     public interface ILockableTarget
     {
-        int EntityId {get;}
-        bool IsAlive {get;}
-        Vector3 LockPointPosition {get;}
+        int EntityId {get;}             // 目標唯一實體識別碼
+        bool IsAlive {get;}             // 目標目前是否仍存活且可被鎖定
+        Vector3 LockPointPosition {get;}// 鎖定基準點世界座標
     }
     
     /// <summary>
-    /// 0 GC 索敵與中鍵鎖定管理器。
-    /// 演算法：距離平方篩選 -> 相機前向扇區過濾 -> 根據最近的絕對距離優先排序 
+    /// 純 C# 0 GC 目標鎖定與距離維持系統
+    /// 距離平方篩選 -> 相機前向扇區過濾 -> 根據最近的絕對距離優先排序 
     /// </summary>
     public sealed class TargetLockSystem
     {
         private readonly float _searchRadiusSqr;    // 索敵距離平方
         private readonly float _maxLockDistanceSqr; // 最遠索敵平方
-        private readonly float _minDotThreshold; // 快取扇區半角的餘弦值 cos(θ)
+        private readonly float _minDotThreshold;    // 快取扇區半角的餘弦值 cos(θ)
 
         public ILockableTarget CurrentTarget {get; private set;}
         public bool HasTarget => CurrentTarget != null && CurrentTarget.IsAlive;
@@ -31,24 +30,17 @@ namespace Project.Simulation.Combat
         /// <summary>
         /// 初始化索敵用數據
         /// </summary>
-        /// <param name="searchRadius">主動索敵半徑</param>
-        /// <param name="maxLockDistance">維持鎖定最大距離</param>
-        /// <param name="halfConeAngleDeg">相機前向扇區半角角度</param>
-        public TargetLockSystem(float searchRadius = 18f, float maxLockDistande = 25f, float halfConeAngleDeg = 60f)
+        public TargetLockSystem(float searchRadius = 18f, float maxLockDistance = 25f, float halfConeAngleDeg = 60f)
         {
             _searchRadiusSqr = searchRadius * searchRadius;
-            _maxLockDistanceSqr = maxLockDistande * maxLockDistande;
+            _maxLockDistanceSqr = maxLockDistance * maxLockDistance;
             _minDotThreshold = Mathf.Cos(halfConeAngleDeg * Mathf.Deg2Rad);
         }
 
         /// <summary>
-        /// 切換鎖定狀態（玩家按下滑鼠中鍵時呼叫）。
-        /// 全程採用索引 for 迴圈單趟掃描，不配置任何暫存 List、不產生裝箱或 LINQ 垃圾（0 GC）。
+        /// 切換鎖定狀態（玩家按下滑鼠中鍵時由 View 層觸發）
+        /// 若處於安全區或目前已有鎖定目標，則直接解除鎖定；否則執行單趟 0 GC 索敵並鎖定視野內最近敵人
         /// </summary>
-        /// <param name="playerPos">玩家當前邏輯世界座標</param>
-        /// <param name="cameraForwardXZ">攝影機當前朝向</param>
-        /// <param name="candidates">場上所有候選可鎖定目標清單（以唯讀介面傳入，避免外部結構被意外修改）</param>
-        /// <param name="currentZone">玩家當前所處區域</param>
         public void ToggleLockOn(
             Vector3 playerPos,
             Vector3 cameraForwardXZ,
@@ -56,39 +48,32 @@ namespace Project.Simulation.Combat
             WorldZoneType currentZone
         )
         {
+            // 在安全區 或 已鎖定目標
             if(currentZone == WorldZoneType.Lobby || HasTarget)
             {
                 ClearLock();
                 return;    
             }
 
-            // 場上無候選目標時直接結束
+            // 場上沒有可以鎖定的目標
             if(candidates == null || candidates.Count == 0) return;
 
-            // 將相機前向投影至 XZ 水平面並正規化
-            // 避免玩家俯視或仰視鏡頭時，因 Y 分量過大導致水平點積縮水而鎖不到眼前的敵人
+            // 1. 攝影機前方方向投影水平XZ 再正規化
             cameraForwardXZ.y = 0f;
-            if(cameraForwardXZ.sqrMagnitude < 0.0001f)
-            {
-                // 極端防禦：若相機幾乎垂直朝上或朝下導致水平分量趨近 0，退回世界前方防除以零
-                cameraForwardXZ = Vector3.forward;
-            }
-            else
-            {
-                cameraForwardXZ.Normalize();
-            }
 
-            // 單趟掃描追蹤最佳候選者
+            cameraForwardXZ = cameraForwardXZ.sqrMagnitude >= 0.0001f ? cameraForwardXZ.normalized :  Vector3.forward;
+
+            // 2. 單趟線性掃描所有候選目標
             ILockableTarget bestTarget = null;
             float bestSqrDist = float.MaxValue;
-
+            // 使用for避免跌代器裝箱
             for(int i = 0; i<candidates.Count; i++)
             {
                 ILockableTarget candidate = candidates[i];
 
                 if(candidate == null || !candidate.IsAlive) continue;
 
-                // 計算玩家指向目標的水平位移向量
+                // 計算水平面距離
                 Vector3 toTarget = candidate.LockPointPosition - playerPos;
                 toTarget.y = 0;
                 float sqrDist = toTarget.sqrMagnitude;
@@ -96,9 +81,10 @@ namespace Project.Simulation.Combat
                 // 剔除超出索敵半徑
                 if(sqrDist > _searchRadiusSqr || sqrDist < 0.0001f) continue;
 
-                // 計算是否在玩家前方扇形內
-                float invDist = 1f / math.sqrt(sqrDist);
+                // 前向視野扇區
+                float invDist = 1f / Mathf.Sqrt(sqrDist);
                 float dot = (toTarget.x * cameraForwardXZ.x + toTarget.z * cameraForwardXZ.z) * invDist;
+                // 不再扇形內
                 if(dot < _minDotThreshold) continue;
 
                 // 比較距離 紀錄目前距離最近的
@@ -118,13 +104,14 @@ namespace Project.Simulation.Combat
         }
 
         /// <summary>
-        /// 由 PlayerLocomotionSim 在每個 60Hz 邏輯 Tick 開頭呼叫，驗證當前鎖定是否依然合法。
-        /// 當玩家進入安全區、目標死亡、或雙方水平距離拉開超過指定距離時，自動解除鎖定。
+        /// 鎖定合法性週期檢核
+        /// 當玩家進入安全區、目標死亡、或雙方水平距離拉開超過指定距離時，自動解除鎖定
         /// </summary>
         public void ValidateLock(Vector3 playerPos, WorldZoneType currentZone)
         {
             if(CurrentTarget == null) return;
             
+            // 在安全區 或 目標死亡
             if(currentZone == WorldZoneType.Lobby || !CurrentTarget.IsAlive)
             {
                 ClearLock();
@@ -139,11 +126,15 @@ namespace Project.Simulation.Combat
             }
         }
 
+        /// <summary>
+        /// 強制清空當前鎖定目標
+        /// </summary>
         public void ClearLock()
         {
             if(CurrentTarget == null) return;
 
             CurrentTarget = null;
+
             EventBus.Publish(new LockOnTargetChangedEvent(0, Vector3.zero));
         }
     }

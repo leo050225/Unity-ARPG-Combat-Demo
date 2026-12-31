@@ -4,17 +4,19 @@ using UnityEngine;
 namespace Project.Simulation.Combat
 {
     /// <summary>
-    /// 0 GC QuickSwap 安全入場落點解算器：
-    /// 1. 優先嘗試「舊角斜右後方」偏移點，以 CapsuleCast 檢核 Obstacle 牆體／掩體柱。
-    /// 2. 若主候選點受阻，自動改測「斜左後方」鏡像點；兩側皆貼牆則取安全退讓距離（絕不卡牆）。
-    /// 3. 最終執行向下 Raycast 對齊 Ground 地面高度，並輸出 F2 檢核球與入場軌跡線。
+    /// 實戰無縫切人 安全入場落點解算器
     /// </summary>
     public sealed class QuickSwapSolver
     {
+        // 膠囊尺寸
         private readonly float _capsuleRadius;
         private readonly float _capsuleHeight;
+
+        // 入場位置偏移量
         private readonly float _backOffset;
         private readonly float _sideOffset;
+
+        // 遇到牆體/掩體 安全距離
         private readonly float _safetyMargin;
 
         private LayerMask _obstacleMask;
@@ -39,19 +41,25 @@ namespace Project.Simulation.Combat
             _groundMask = LayerMask.GetMask("Ground");
         }
 
+        /// <summary>
+        /// 設定遮罩
+        /// </summary>
         public void SetCollisionMasks(LayerMask obstacleMask, LayerMask groundMask)
         {
             if(obstacleMask.value != 0) _obstacleMask = obstacleMask;
             if(groundMask.value != 0) _groundMask = groundMask;
         }
 
+        /// <summary>
+        /// 依據舊主控角色的腳底錨點與面向，計算新角色的防卡牆、防重疊且貼地的安全登場世界座標
+        /// </summary>
         public Vector3 SolveSafeEntryPosition(Vector3 anchorPos, Vector3 forwardXZ)
         {
             forwardXZ.y = 0f;
             Vector3 fwd = forwardXZ.sqrMagnitude > 0.0001f ? forwardXZ.normalized : Vector3.forward;
             Vector3 right = Vector3.Cross(Vector3.up, fwd);
 
-            // 主候選：斜右後方；備援候選：斜左後方
+            // 兩個候選位置
             Vector3 primaryOffser = (-fwd * _backOffset) + (right * _sideOffset);
             Vector3 secondaryOffser = (-fwd * _backOffset) - (right * _sideOffset);
 
@@ -66,11 +74,14 @@ namespace Project.Simulation.Combat
             }
             else
             {
+                // 兩個被選地點都有障礙物
+                // 選擇退的較遠的 以免穿模
                 float primarySqr = (primarySafe - anchorPos).sqrMagnitude;
                 float secondarySqr = (secondarySafe - anchorPos).sqrMagnitude;
                 chosePos = primarySqr >= secondarySqr ? primarySafe : secondarySafe;
             }
 
+            // 向下貼齊 防範斜波
             Vector3 rayOrigin = chosePos + Vector3.up * 1.5f;
             if(Physics.Raycast(
                 rayOrigin, Vector3.down, out RaycastHit groundHit, 5.0f,
@@ -80,6 +91,7 @@ namespace Project.Simulation.Combat
                 chosePos.y = groundHit.point.y;
             }
 
+            // 可視化
             RuntimeDebugDraw.DrawLine(
                 anchorPos + Vector3.up * 0.9f,
                 chosePos + Vector3.up * 0.9f,
@@ -97,6 +109,9 @@ namespace Project.Simulation.Combat
             return chosePos;
         }
 
+        /// <summary>
+        /// 從舊角位置沿指定水平偏移向量投射角色等寬膠囊（CapsuleCast），檢核路徑是否會撞上障礙物。
+        /// </summary>
         private bool TryProbeOffset(
             Vector3 origin,
             Vector3 offsetXZ,
@@ -105,6 +120,7 @@ namespace Project.Simulation.Combat
         )
         {
             float dist = offsetXZ.magnitude;
+            // 偏移太短
             if(dist < 0.001f)
             {
                 safePos = origin;
@@ -112,6 +128,7 @@ namespace Project.Simulation.Combat
                 return true;
             }
 
+            // 膠囊探測
             Vector3 dir = offsetXZ / dist;
             float bottomY = _capsuleRadius + 0.05f;
             float topY = Mathf.Max(bottomY + 0.1f, _capsuleHeight - _capsuleRadius);
@@ -123,10 +140,12 @@ namespace Project.Simulation.Combat
                 _obstacleMask, QueryTriggerInteraction.Ignore
             ))
             {
+                // 撞到
                 wasBlocked = true;
                 float safeDist = Mathf.Max(0f, hit.distance - _safetyMargin);
                 safePos = origin + dir * safeDist;
 
+                // 可視化
                 RuntimeDebugDraw.DrawWireSphere(
                     hit.point, _capsuleRadius * 0.65f, new Color(1f, 0.2f, 0.2f, 1f), 0.7f
                 );
@@ -134,6 +153,7 @@ namespace Project.Simulation.Combat
                 return false;
             }
 
+            // 沒有撞到東西
             wasBlocked = false;
             safePos = origin + offsetXZ;
             return true;

@@ -12,14 +12,12 @@ using UnityEngine;
 namespace Project.View.Player
 {
     /// <summary>
-    /// 橋接 Unity 元件（CharacterController / Animator / InputMgr）與純 C# Simulation 核心。
-    /// 同時實作 ICharacterMover 介面供 PlayerLocomotionSim 驅動位移。
+    /// 單一玩家角色在表現層的轉接控制器
     /// </summary>
     [DefaultExecutionOrder(-20)]
     [RequireComponent(typeof(CharacterController))]
     public sealed class PlayerViewController : MonoBehaviour, ICharaterMover
     {
-        // Animator參數
         public static readonly int HashMoveX = Animator.StringToHash("MoveX");
         public static readonly int HashMoveY = Animator.StringToHash("MoveY");
         private static readonly int HashIsDodging = Animator.StringToHash("IsDodging");
@@ -37,7 +35,7 @@ namespace Project.View.Player
         [SerializeField] private string swapOutVfxKey = "Vfx_HitSpark_Test";
 
         [Header("元件參考")]
-        [SerializeField] private InterpolatedTransformView visualView;          
+        [SerializeField] private InterpolatedTransformView visualView;
         [SerializeField] private Animator animator;
 
         [Header("防卡牆/防穿柱物理圖層")]
@@ -55,26 +53,36 @@ namespace Project.View.Player
         private SquadViewController _squadOwner;
         private bool _isManagedBySquad;
 
+        // 事件快取
         private Action<CombatHitConfirmedEvent> _onHitCongiremdHandler;
+        private Action<SkillStartedEvent> _onSkillStartedHandler;
+        private Action<CharacterPresenceChangedEvent> _onPresenceChangedHandler;
+        
+        // 卡肉計時狀態
         private bool _wasInSkill;
         private bool _wasDodging;
         private float _hitstopRemainingSec;
 
-        private Action<SkillStartedEvent> _onSkillStartedHandler;
-        private Action<CharacterPresenceChangedEvent> _onPresenceChangedHandler;
-
-        // 僅在無 SquadViewController 的單角回退模式下使用
+        // 單角獨立模式專用的候選目標暫存清單 
+        // 小隊 SquadViewController管理
         private readonly List<ILockableTarget> _standaloneLockCandidates = new List<ILockableTarget>(32);
         private readonly List<ICombatTarget> _standaloneCombatTargets = new List<ICombatTarget>(32);
 
+        // 給外部快取
         public int CharacterEntityId => characterEntityId;
+
+        // 暴露插值後的視覺子節點給攝影機追蹤
         public Transform VisualRootTransform => visualView != null ? visualView.transform : transform;
         public PlayerLocomotionSim Simulation => _sim;
 
+        // ICharaterMover介面狀態屬性
         public Vector3 Position => transform.position;
         public Quaternion Rotation => transform.rotation;
         public bool IsGrounded => _cc != null && _cc.enabled && _cc.isGrounded;
 
+        /// <summary>
+        /// 取得必要碰撞元件，並預先快取所有 EventBus 回呼委派以消除後續訂閱配置
+        /// </summary>
         private void Awake()
         {
             if(_cc == null) _cc = GetComponent<CharacterController>();
@@ -83,6 +91,9 @@ namespace Project.View.Player
             _onHitCongiremdHandler = OnHitConfirmed;
         }
 
+        /// <summary>
+        /// 小隊模式專屬初始化入口 SquadViewController呼叫
+        /// </summary>
         public void InitializeForSquad(
             SquadViewController squadOwner,
             TargetLockSystem shardLockSystem,
@@ -95,9 +106,13 @@ namespace Project.View.Player
             _isManagedBySquad = true;
             _lockSystem = shardLockSystem;
 
+            // 防禦抓捕
             if(_cc == null) _cc = GetComponent<CharacterController>();
+
             _sim = new PlayerLocomotionSim(this, _lockSystem, characterEntityId);
             _sim.SetCombatTargets(sharedCombatTargets);
+            
+            // 如果角色有獨立遮罩 優先使用
             _sim.ConfigureCollisionMasks(
                 obstacleMask.value != 0 ? obstacleMask : sharedObstaleMask,
                 groundMask.value != 0 ? groundMask : sharedGroundMask
@@ -138,9 +153,10 @@ namespace Project.View.Player
                 GameSimulation.Active.IsPaused = false;
             }
 
+            // // 初始同步顯示狀態
             if(_sim != null)
             {
-                ApplyPresenceVisual(_sim.CurrentPresence, playVanishVfx: false);
+                ApplyPresenceVisual(_sim.CurrentPresence, false);
             }
         }
 
@@ -153,11 +169,16 @@ namespace Project.View.Player
             }
         }
 
+        /// <summary>
+        /// 單角獨立測試模式專用輸入採樣入口
+        /// 多人改用改由 SquadViewController 統一餵給當前主控角色
+        /// </summary>
         private void Update()
         {
             if(_isManagedBySquad) return;
             if(inputMgr == null || cameraController == null || _sim == null) return;
 
+            // 中鍵觸發索敵／解除鎖定 同步給攝影機
             if(inputMgr.LockOnPressedThisFrame)
             {
                 _lockSystem.ToggleLockOn(
@@ -184,15 +205,21 @@ namespace Project.View.Player
             _sim.SetInput(in frameInput);
         }
 
+        /// <summary>
+        /// 小隊模式外部輸入注入入口
+        /// </summary>
         public void FeedInput(in PlayerInputFrame frameInput)
         {
             _sim?.SetInput(frameInput);
         }
 
+        /// <summary>
+        /// 同步視覺結果
+        /// </summary>
         private void LateUpdate()
         {
             if(GameSimulation.Active == null || _sim == null) return;
-            if(_sim.CurrentPresence == CharacterPresenceState.offField) return;
+            if(_sim.CurrentPresence == CharacterPresenceState.OffField) return;
 
             if(visualView != null)
             {
@@ -207,14 +234,14 @@ namespace Project.View.Player
                     alpha,
                     _sim.SkipInterpolationThisFrame
                 );
-                // 本幀已經處理完瞬移開關了，立刻把它重設回 false，免得下一幀也跳過插值
+                // 消費單幀瞬移旗標後立即歸零 確保下一幀恢復正常平滑插值
                 _sim.SkipInterpolationThisFrame = false;
             }
 
             // 2. 如果有綁定動畫控制器，就把邏輯算出的動作狀態餵給 Animator
             if(animator != null)
             {
-                // 1. 局部卡肉計時（僅壓低自身 Animator.speed，不干擾全域時鐘與攝影機）
+                // 局部卡肉計時 僅降低動畫速度
                 if(_hitstopRemainingSec > 0f)
                 {
                     _hitstopRemainingSec -= Time.unscaledDeltaTime;
@@ -226,13 +253,13 @@ namespace Project.View.Player
                 }
 
                 bool isInSkill = _sim.ActionHfsm.CurrentSkill != null;
-                bool isDodging = _sim.CurrentState == BasicActionState.Dodge;
+                bool isDodging = _sim.CurrentState == ActionStateId.Dodge;
 
-                // 2. 更新 2D BlendTree 移動參數
                 animator.SetFloat(HashMoveX, _sim.AnimMoveLocal.x, 0.08f, Time.unscaledDeltaTime);
                 animator.SetFloat(HashMoveY, _sim.AnimMoveLocal.y, 0.08f, Time.unscaledDeltaTime);
                 animator.SetBool(HashIsDodging, isDodging);
 
+                // 閃避起手上升沿 即解除殘留卡肉並強制從第 0 秒切入閃避動畫
                 if(isDodging && !_wasDodging)
                 {
                     _hitstopRemainingSec = 0f;
@@ -242,7 +269,7 @@ namespace Project.View.Player
                         animator.CrossFadeInFixedTime(HashDodge, 0.05f, 0, 0f);
                     }
                 }
-                // 4. 招式自然收招或被移動取消：平滑切回 Locomotion BlendTree
+                // 招式自然收招或被移動取消 平滑切回 Locomotion BlendTree
                 else if(_wasInSkill && !isInSkill && !isDodging)
                 {
                     if(animator.HasState(0, HashLocomotion))
@@ -251,12 +278,15 @@ namespace Project.View.Player
                     }
                 }
 
-                _wasDodging = isInSkill;
+                // 保存本幀狀態供下一幀做邊緣比對
+                _wasInSkill = isInSkill;
                 _wasDodging = isDodging;
             }
         }
 
-        // 給外部（例如傳送門）呼叫：通知邏輯大腦玩家換到安全區還是戰鬥區
+        /// <summary>
+        /// 區域切換轉發入口
+        /// </summary>
         public void SetZone(WorldZoneType zone)
         {
             if(_squadOwner != null)
@@ -268,10 +298,17 @@ namespace Project.View.Player
                 _sim?.SetZone(zone);
             }
         }
-        // 給外部（例如傳送門或瞬移技能）呼叫：把玩家直接傳送到指定位置與朝向（自動防拉影）
+        
+        /// <summary>
+        /// 外部用 轉移方法
+        /// </summary>
+        /// <param name="pos"></param>
+        /// <param name="rot"></param>
         public void TeleportTo(Vector3 pos, Quaternion rot) => _sim.TeleportTo(pos, rot);
 
-        // 給場上的怪物或測試木樁呼叫：出生時把自己加進「可鎖定候選名單」
+        /// <summary>
+        /// 登記場上可鎖定目標 受擊目標
+        /// </summary>
         public void RegisterLockCandidate(ILockableTarget target)
         {
             if(target == null) return;
@@ -281,6 +318,7 @@ namespace Project.View.Player
                 return;
             }
 
+            // 如果沒有小隊管理器
             if(!_standaloneLockCandidates.Contains(target)) _standaloneLockCandidates.Add(target);
             if(target is ICombatTarget combat && !_standaloneCombatTargets.Contains(combat))
             {
@@ -288,7 +326,9 @@ namespace Project.View.Player
             }
         }
 
-        // 給怪物死亡回物件池或測試木樁消失時呼叫：把自己從候選名單移除
+        /// <summary>
+        /// 註銷已死亡或回池的目標
+        /// </summary>
         public void UnregisterLockCandidate(ILockableTarget target)
         {
             if(target == null) return;
@@ -302,11 +342,15 @@ namespace Project.View.Player
             if(target is ICombatTarget combat) _standaloneCombatTargets.Remove(combat);
         }
 
+        /// <summary>
+        /// 招式起手事件回呼 以預計算好的 AnimatorStateHash 直接 CrossFade 觸發對應動作
+        /// 切招當下立即清空殘留卡肉並復原播放速度，避免連段派生時手感發黏
+        /// </summary>
         private void OnSkillStarted(SkillStartedEvent evt)
         {
             if(evt.CharacterEntityId != characterEntityId) return;
 
-            // 新招式起手或連段取消時，立即解除前一段殘留卡肉，維持切招爽脆度
+            // 解除之前留下的卡肉感
             _hitstopRemainingSec = 0f;
             if(animator != null) animator.speed = 1f;
 
@@ -321,19 +365,31 @@ namespace Project.View.Player
             }
         }
 
+        /// <summary>
+        /// 第二層在場權切換事件回呼
+        /// 同步模型顯隱與碰撞器開關，並僅在「合軸殘留收招退場」時播放消散特效。
+        /// </summary>
         private void OnPresenceChanged(CharacterPresenceChangedEvent evt)
         {
             if(evt.CharacterEntityId != characterEntityId) return;
 
-            Debug.Log($"[Presence:{characterEntityId}] {evt.PreviousState} -> {evt.CurrentState}");
+            if(enableDebugLogs)
+            {
+                Debug.Log($"[Presence:{characterEntityId}] {evt.PreviousState} -> {evt.CurrentState}");
+            }
+
             bool leavingFromResidual = evt.PreviousState == CharacterPresenceState.OnField_Residual &&
-                                        evt.CurrentState == CharacterPresenceState.offField;
+                                        evt.CurrentState == CharacterPresenceState.OffField;
             ApplyPresenceVisual(evt.CurrentState, playVanishVfx: leavingFromResidual);
         }
 
+        /// <summary>
+        /// 模型與碰撞開關
+        /// 負責把角色切換成「在場顯示」或「離場隱藏」，並在退場時通知特效池播放消散特效
+        /// </summary>
         private void ApplyPresenceVisual(CharacterPresenceState presence, bool playVanishVfx)
         {
-            bool visible = presence != CharacterPresenceState.offField;
+            bool visible = presence != CharacterPresenceState.OffField;
 
             if(playVanishVfx && !string.IsNullOrEmpty(swapOutVfxKey))
             {
@@ -384,7 +440,7 @@ namespace Project.View.Player
             if(_cc != null) _cc.enabled = false;
             transform.SetPositionAndRotation(position, rotation);
             if(visualView != null) visualView.transform.SetPositionAndRotation(position, rotation);
-            if(_cc != null && (_sim == null || _sim.CurrentPresence != CharacterPresenceState.offField))
+            if(_cc != null && (_sim == null || _sim.CurrentPresence != CharacterPresenceState.OffField))
             {
                 _cc.enabled = true;
             }

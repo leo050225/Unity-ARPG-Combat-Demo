@@ -2,12 +2,18 @@ using UnityEngine;
 
 namespace Project.Core.Combat
 {
+    /// <summary>
+    /// 角色職業原型識別枚舉
+    /// </summary>
     public enum CharacterClassType : byte
     {
         FistVrawler = 0,    // 拳打角色
         KickStriker = 1,    // 腳踢角色
     }
-
+    
+    /// <summary>
+    /// 單一角色的完整「招式組與基礎數值」配置資產
+    /// </summary>
     [CreateAssetMenu(fileName = "Loadout_New", menuName = "Project/Combat/Character Loadout")]
     public sealed class CharacterLoadoutConfig : ScriptableObject
     {

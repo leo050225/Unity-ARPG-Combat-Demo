@@ -71,9 +71,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2d6be79b560240744af51fdd23213179, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Project.View::Project.View.Player.PlayerViewController
+  enableDebugLogs: 0
+  hitstopAnimatorSpeed: 0.05
   characterEntityId: 1
   characterLoadout: {fileID: 11400000, guid: 872312e225507024cb6b9cdfe5dc9b37, type: 2}
-  swapOutVfxKey: Vfx_hitSpark_Test
+  swapOutVfxKey: Vfx_HitSpark_Test
   visualView: {fileID: 4493512964582595371}
   animator: {fileID: 5316310919113114661}
   obstacleMask:
@@ -336,7 +338,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: dd4587e8646c03b47bce9abaaeee0ce6, type: 3}
       propertyPath: m_Name
-      value: CharacterModel
+      value: W1
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: dd4587e8646c03b47bce9abaaeee0ce6, type: 3}
       propertyPath: m_Layer

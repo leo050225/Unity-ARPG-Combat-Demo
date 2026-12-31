@@ -5,6 +5,9 @@ using UnityEngine;
 
 namespace Project.View.Combat
 {
+    /// <summary>
+    /// 全域戰鬥音畫回饋控制
+    /// </summary>
     public sealed class CombatFeedbackDirector : MonoBehaviour
     {
         [Header("攝影機震屏連結")]
@@ -53,11 +56,18 @@ namespace Project.View.Combat
             EventBus.Unsubscribe(_onSquadSwapped);
         }
 
+        /// <summary>
+        /// 招式起手 播放揮空風聲
+        /// </summary>
         private void OnSkillStarted(SkillStartedEvent evt)
         {
             PlayOneShotRandomPitch(swingClip, sfxVolume * 0.7f);
         }
 
+        /// <summary>
+        /// 命中確認回呼
+        /// </summary>
+        /// <param name="evt"></param>
         private void OnHitConfirmed(CombatHitConfirmedEvent evt)
         {
             if(evt.IsHeavyAttack)
@@ -68,15 +78,22 @@ namespace Project.View.Combat
             else
             {
                 PlayOneShotRandomPitch(lightHitClip, sfxVolume * 0.85f);
-                cameraController.AddShake(lightShakeAmp, lightShakeDur);
+                cameraController?.AddShake(lightShakeAmp, lightShakeDur);
             }
         }
 
+        /// <summary>
+        /// >實戰無縫切人
+        /// </summary>
         private void OnSquadSwapped(SquadSwappedEvent evt)
         {
             PlayOneShotRandomPitch(quickSwapClip, sfxVolume * 0.85f);   
         }
 
+        /// <summary>
+        /// 播放單發音效
+        /// 透過 ±5% 微幅隨機音高 消除連續撥放重複感
+        /// </summary>
         private void PlayOneShotRandomPitch(AudioClip clip, float volume)
         {
             if(clip == null || _audioSource == null) return;

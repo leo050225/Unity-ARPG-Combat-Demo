@@ -116,11 +116,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2d6be79b560240744af51fdd23213179, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Project.View::Project.View.Player.PlayerViewController
+  enableDebugLogs: 0
+  hitstopAnimatorSpeed: 0.05
   characterEntityId: 2
   characterLoadout: {fileID: 11400000, guid: 7d07ee46de513724c9730a8585e397f9, type: 2}
-  swapOutVfxKey: Vfx_hitSpark_Test
+  swapOutVfxKey: Vfx_HitSpark_Test
   visualView: {fileID: 7877734259732471483}
-  animator: {fileID: 0}
+  animator: {fileID: 7784967075689043911}
   obstacleMask:
     serializedVersion: 2
     m_Bits: 256
@@ -185,7 +187,7 @@ PrefabInstance:
     - target: {fileID: 5866666021909216657, guid: f83210766b70bfe41b4a131bf00cca8a, type: 3}
       propertyPath: m_Controller
       value: 
-      objectReference: {fileID: 9100000, guid: e25c828b172eb6540acb4fd1f2e2ac76, type: 2}
+      objectReference: {fileID: 9100000, guid: ddf6e5ef78be92e4fa3535bf70113b01, type: 2}
     - target: {fileID: 5866666021909216657, guid: f83210766b70bfe41b4a131bf00cca8a, type: 3}
       propertyPath: m_CullingMode
       value: 0
@@ -202,5 +204,10 @@ PrefabInstance:
 --- !u!4 &4245186475608722877 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: f83210766b70bfe41b4a131bf00cca8a, type: 3}
+  m_PrefabInstance: {fileID: 4423475908477594198}
+  m_PrefabAsset: {fileID: 0}
+--- !u!95 &7784967075689043911 stripped
+Animator:
+  m_CorrespondingSourceObject: {fileID: 5866666021909216657, guid: f83210766b70bfe41b4a131bf00cca8a, type: 3}
   m_PrefabInstance: {fileID: 4423475908477594198}
   m_PrefabAsset: {fileID: 0}

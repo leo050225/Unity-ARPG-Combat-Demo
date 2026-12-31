@@ -7,7 +7,7 @@ using UnityEngine.UI;
 namespace Project.View.UI
 {
     /// <summary>
-    /// HomeScene 極簡大廳控制器：點擊開始後顯示進度條，呼叫標準四步清場協定進入 GameWorldScene。
+    /// HomeScene 大廳場景的進場與過場 UI 控制器
     /// </summary>
     public class SceneTransitionController : MonoBehaviour
     {
@@ -20,11 +20,11 @@ namespace Project.View.UI
         [Header("目標場景")]
         [SerializeField] private int tartgetSceneIndex = 2;
 
-        private bool _isLoding;
+        // 換場防重入旗標
+        private bool _isLoading;
 
         private void Start()
         {
-            // 大廳介面解鎖並顯示滑鼠游標
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
 
@@ -43,14 +43,14 @@ namespace Project.View.UI
         {
             if(startGameButton != null)
             {
-                startGameButton.onClick.RemoveAllListeners();
+                startGameButton.onClick.RemoveListener(OnStartClicked);
             }
         }
 
         private async void OnStartClicked()
         {
-            if(_isLoding) return;
-            _isLoding = true;
+            if(_isLoading) return;
+            _isLoading = true;
 
             if(startGameButton != null)
             {
@@ -66,6 +66,9 @@ namespace Project.View.UI
             await SceneFlowService.LoadSceneAsync(tartgetSceneIndex, UpdateProgress);
         }
 
+        /// <summary>
+        /// 接收 SceneFlowService 回報的歸一化載入進度
+        /// </summary>
         private void UpdateProgress(float progress)
         {
             if(progressSlider != null)

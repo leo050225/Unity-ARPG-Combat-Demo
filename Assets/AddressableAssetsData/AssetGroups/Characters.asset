@@ -15,6 +15,11 @@ MonoBehaviour:
   m_GroupName: Characters
   m_GUID: 05082e42a0ad30743a08dbcaabf9672a
   m_SerializeEntries:
+  - m_GUID: f4cb111140f6ad1468a6cc7bf8909669
+    m_Address: Assets/_Project/AddressableAssets/Characters/PlayerUnit_Kick.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: fb27ee0350dff8242a9b230871cd8c29
     m_Address: Assets/_Project/Prefabs/PlayerRoot_1.prefab
     m_ReadOnly: 0
