@@ -57,3 +57,7 @@ Thumbs.db
 /Assets/_Project/Art.meta
 /Assets/TextMesh Pro/Examples & Extras/
 /Assets/TextMesh Pro/Examples & Extras.meta
+
+# === 個人文件（只留在本機） ===
+/Assets/Docs/
+/Assets/Docs.meta
