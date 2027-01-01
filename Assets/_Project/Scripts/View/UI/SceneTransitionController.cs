@@ -1,3 +1,4 @@
+using System;
 using Project.Core.SceneFlow;
 using TMPro;
 using UnityEngine;
@@ -64,6 +65,12 @@ namespace Project.View.UI
             UpdateProgress(0f);
 
             await SceneFlowService.LoadSceneAsync(tartgetSceneIndex, UpdateProgress);
+
+            // 防止太早誤觸按鈕 按鈕先隱藏卻沒執行切場
+            if(this == null) return;
+            _isLoading = false;
+            if(startGameButton != null) startGameButton.interactable = true;
+            if(loadingPanel != null) loadingPanel.SetActive(false);
         }
 
         /// <summary>

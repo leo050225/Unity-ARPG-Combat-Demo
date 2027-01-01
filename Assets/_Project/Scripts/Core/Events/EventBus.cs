@@ -53,7 +53,7 @@ namespace Project.Core.Events
             /// </summary>
             public static void RemoveListener(Action<T> listener)
             {
-                // 目前鎖定 延遲鎖定
+                // 目前鎖定 延遲移除
                 if(_isPublishing)
                 {
                     PendingAdd.Remove(listener);

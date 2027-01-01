@@ -23,12 +23,11 @@ namespace Project.Simulation.Combat
         private LayerMask _groundMask;
 
         public QuickSwapSolver(
-            float capsuleRadius = 0.4f,
+            float capsuleRadius = 0.3f,
             float capsuleHeight = 1.8f,
             float backOffset = 1.4f,
             float sideOffset = 1.1f,
             float safetyMargin = 0.15f
-
         )
         {
             _capsuleRadius = capsuleRadius;
@@ -74,14 +73,14 @@ namespace Project.Simulation.Combat
             }
             else
             {
-                // 兩個被選地點都有障礙物
+                // 兩個備選地點都有障礙物
                 // 選擇退的較遠的 以免穿模
                 float primarySqr = (primarySafe - anchorPos).sqrMagnitude;
                 float secondarySqr = (secondarySafe - anchorPos).sqrMagnitude;
                 chosePos = primarySqr >= secondarySqr ? primarySafe : secondarySafe;
             }
 
-            // 向下貼齊 防範斜波
+            // 向下貼齊 防範斜坡
             Vector3 rayOrigin = chosePos + Vector3.up * 1.5f;
             if(Physics.Raycast(
                 rayOrigin, Vector3.down, out RaycastHit groundHit, 5.0f,

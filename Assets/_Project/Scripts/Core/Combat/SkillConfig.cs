@@ -11,7 +11,7 @@ namespace Project.Core.Combat
     {
         DisplacementCurve = 0,  // 標準曲線位移：依 AnimationCurve 採樣增量，並視開關搭配 Motion Warping 動態吸附敵人
         SafeTeleport = 1,       // 安全瞬移：執行防卡牆多步驟落點解算，並通知表現層 SkipInterpolation 防止高刷拉影
-        ObstacleCheckedDash = 2,// 障礙偵測突進：高速位移前以 CapsuleCast 偵測牆體與掩體柱，防止穿模卡進障礙物）
+        ObstacleCheckedDash = 2,// 障礙偵測突進：高速位移前以 CapsuleCast 偵測牆體與掩體柱，防止穿模卡進障礙物
     }
 
     /// <summary>
@@ -19,7 +19,7 @@ namespace Project.Core.Combat
     /// </summary>
     public enum HitShapeType : byte
     {
-        None = 0,       // 無攻擊判定（適用於純位移、瞬移或增益類技能)
+        None = 0,       // 無攻擊判定（適用於純位移、瞬移或增益類技能）
         SectorXZ = 1,   // 水平扇形 + Y 高度（拳擊連段、烈風掃踢）
         CylinderXZ = 2  // 水平圓形 + Y 高度（震地、旋風連環踢 AoE）
     }
@@ -34,7 +34,7 @@ namespace Project.Core.Combat
         public readonly int BranchEndTick;      // 派生窗結束界線
         public readonly int TotalTicks;         // 招式總長度
         public readonly int InvincibleStartTick;// 無敵幀起始 Tick（含）
-        public readonly int InvincibleEndTick;  // 無敵幀結束 Tick（不含)
+        public readonly int InvincibleEndTick;  // 無敵幀結束 Tick（不含）
         public readonly int HitIntervalTicks;   // 多段攻擊重置去重表的間隔 Tick；0 表示單段攻擊，> 0 表示每隔 N Tick 可重新命中同一目標
 
         public SkillTimelineTicks(
@@ -122,7 +122,7 @@ namespace Project.Core.Combat
         [Header("傷害、失衡與打擊感")]  
         public float damgeMultiplier = 1.0f;    // 招式傷害倍率（乘上角色基礎攻擊力計算最終傷害）
         public float dazeValue = 12f;           // 命中時對目標累積的失衡／削韌值
-        public float knockbackDistance = 0.6f;  // 命中時對目標施加的擊退距離（公尺)
+        public float knockbackDistance = 0.6f;  // 命中時對目標施加的擊退距離（公尺）
         [Min(0)] public int hitstopTicks = 3;   // 命中瞬間觸發的局部頓幀（卡肉）邏輯 Tick 數
 
         [Header("位移曲線與 Motion Warping（Day 11–12 啟用）")]

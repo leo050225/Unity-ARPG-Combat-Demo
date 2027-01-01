@@ -21,7 +21,7 @@ namespace Project.Simulation.Combat
     public sealed class TargetLockSystem
     {
         private readonly float _searchRadiusSqr;    // 索敵距離平方
-        private readonly float _maxLockDistanceSqr; // 最遠索敵平方
+        private readonly float _maxLockDistanceSqr; // 維持鎖定的最遠距離平方
         private readonly float _minDotThreshold;    // 快取扇區半角的餘弦值 cos(θ)
 
         public ILockableTarget CurrentTarget {get; private set;}
@@ -66,7 +66,7 @@ namespace Project.Simulation.Combat
             // 2. 單趟線性掃描所有候選目標
             ILockableTarget bestTarget = null;
             float bestSqrDist = float.MaxValue;
-            // 使用for避免跌代器裝箱
+            // 使用for避免迭代器裝箱
             for(int i = 0; i<candidates.Count; i++)
             {
                 ILockableTarget candidate = candidates[i];
@@ -84,10 +84,10 @@ namespace Project.Simulation.Combat
                 // 前向視野扇區
                 float invDist = 1f / Mathf.Sqrt(sqrDist);
                 float dot = (toTarget.x * cameraForwardXZ.x + toTarget.z * cameraForwardXZ.z) * invDist;
-                // 不再扇形內
+                // 不在扇形內
                 if(dot < _minDotThreshold) continue;
 
-                // 比較距離 紀錄目前距離最近的
+                // 比較距離 記錄目前距離最近的
                 if(sqrDist < bestSqrDist)
                 {
                     bestSqrDist = sqrDist;

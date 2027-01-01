@@ -19,7 +19,7 @@ namespace Project.View.Rendering
             bool skipInterpolation
         )
         {
-            // 瞬移 切人 將視覺節點硬切到最新邏輯位置與朝向 這底避免跨距離滑動殘影
+            // 瞬移 切人 將視覺節點硬切到最新邏輯位置與朝向 徹底避免跨距離滑動殘影
             if(skipInterpolation)
             {
                 transform.SetPositionAndRotation(currPos, currRot);

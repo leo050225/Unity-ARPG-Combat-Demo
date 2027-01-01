@@ -42,7 +42,7 @@ namespace Project.Simulation.Player
             if(action == BufferedActionType.None) return;
 
             _bufferedAction = action;
-            // 計算過期截止點：從寫入當下往後推算 _bufferTicks 個邏輯步
+            // 計算過期截止點：從寫入當下往後推算 _bufferTick 個邏輯步
             _expireTick = currentTick + _bufferTick;
         }
 
@@ -62,7 +62,7 @@ namespace Project.Simulation.Player
                 return true;
             }
             
-            // 3. 指令雖吻合但已超過 150ms 寬容期：惰性清理（Lazy Cleanup）順手清空，避免後續重複比對
+            // 3. 指令雖吻合但已超過緩衝寬容期：惰性清理（Lazy Cleanup）順手清空，避免後續重複比對
             _bufferedAction = BufferedActionType.None;
             return false;
         }

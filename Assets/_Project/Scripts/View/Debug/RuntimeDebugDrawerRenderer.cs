@@ -131,7 +131,7 @@ namespace Project.View.Debuggubg
         }
         
         /// <summary>
-        /// // 繪製所有 XZ 扇形柱體指令（頂底兩片扇形＋3 根邊角立柱）
+        /// 繪製所有 XZ 扇形柱體指令（頂底兩片扇形＋3 根邊角立柱）
         /// </summary>
         private static void DrawAllSectors()
         {

@@ -19,11 +19,11 @@ namespace Project.View.Camera
         [SerializeField] private float mouseSensitivity = 0.15f;    // 滑鼠轉動視角靈敏度倍率
         [SerializeField] private float minPitch = -30f;             // 視角轉動仰角 下限
         [SerializeField] private float maxPitch = 65f;              // 視角轉動仰角 上限
-        [SerializeField] private float lockOnYawSmoothSpeed = 10f;  // 鏡頭Yaw和Pitch
+        [SerializeField] private float lockOnYawSmoothSpeed = 10f;  // 鎖定時鏡頭 Yaw 和 Pitch 的平滑速度
 
-        [Header("肩部茅點與防穿牆")]
+        [Header("肩部錨點與防穿牆")]
         [SerializeField] private Vector3 pivotOffset = new Vector3(0f, 1.5f, 0f);   // 攝影機中心 相對 角色腳底 世界高度偏移
-        [SerializeField] private float defaultDistance = 4.2f;                      // 無遮擋時 攝影機距離茅點的標準長度
+        [SerializeField] private float defaultDistance = 4.2f;                      // 無遮擋時 攝影機距離錨點的標準長度
         [SerializeField] private float minDistance = 0.8f;                          // 貼牆壓縮距離下限 防止穿模
         [SerializeField] private float collisionRadius = 0.25f;                     // 防穿牆球體半徑
         [SerializeField] private LayerMask collisionLayers;                         // 防穿牆遮罩
@@ -123,7 +123,7 @@ namespace Project.View.Camera
             _isLockedOn = evt.TargetId != 0;
             // 記錄事件內的目標位置 作為保底追蹤位置
             _lockTargetFallbackPos = evt.TargetPos;
-            // 若已解除縒定
+            // 若已解除鎖定
             if(!_isLockedOn)
             {
                 // 清空敵人位置強引用 避免敵人回收或追蹤舊目標
@@ -151,7 +151,7 @@ namespace Project.View.Camera
                 _swapPivotOffset = Vector3.zero;
             }
 
-            // 組合當幀實際旋轉樞紐（角色平滑插值座標 + 切人過渡補償 + 肩部高度偏移
+            // 組合當幀實際旋轉樞紐（角色平滑插值座標 + 切人過渡補償 + 肩部高度偏移）
             Vector3 pivotPos = followTarget.position + _swapPivotOffset + pivotOffset;
 
             // 2. 更新攝影機偏航角（Yaw）與俯仰角（Pitch）
@@ -176,7 +176,7 @@ namespace Project.View.Camera
                     // 標準幀率無關指數阻尼係數
                     float damping = 1f - Mathf.Exp(-lockOnYawSmoothSpeed * Time.unscaledDeltaTime);
                     
-                    // // Yaw 使用 LerpAngle 自動走最短圓弧路徑（防止 359° 跨過 0° 時倒轉一圈）
+                    // Yaw 使用 LerpAngle 自動走最短圓弧路徑（防止 359° 跨過 0° 時倒轉一圈）
                     _yaw = Mathf.LerpAngle(_yaw, desiredEuler.y, damping);
 
                     // Pitch 刻意加上 +8° 俯視偏置，讓鏡頭略微從角色斜上方俯瞰，避免角色背影遮擋目標動作
@@ -198,7 +198,7 @@ namespace Project.View.Camera
             
             // 3. 合成最終旋轉
             Quaternion camRot = Quaternion.Euler(_pitch, _yaw, 0f);
-            // 鎖定位置向攝影機的放向 給後面偵測是否中間有物體
+            // 鎖定位置向攝影機的方向 給後面偵測是否中間有物體
             Vector3 backDir = camRot * Vector3.back;
 
             // 4. 防穿牆球體掃描
@@ -227,7 +227,7 @@ namespace Project.View.Camera
                     float decay = _shakeRemaining / _shakeDuration;
                     Vector3 right = camRot * Vector3.right;
                     Vector3 up = camRot * Vector3.up;
-                    // 使用sin和cos波行特性來做震幅變換
+                    // 使用sin和cos波形特性來做振幅變換
                     finalPos += right * (Mathf.Sin(_shakeClock) * _shakeAmplitude * decay)
                                 + up * (Mathf.Cos(_shakeClock * 1.25f) * _shakeAmplitude * 0.7f * decay);
                 }

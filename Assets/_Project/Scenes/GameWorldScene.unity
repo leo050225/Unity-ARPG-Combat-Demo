@@ -1526,6 +1526,79 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 917066384}
   m_CullTransparentMesh: 1
+--- !u!1 &966624358
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 966624361}
+  - component: {fileID: 966624360}
+  - component: {fileID: 966624359}
+  m_Layer: 7
+  m_Name: DummyRoot
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &966624359
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 966624358}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8191755c7ac1041e6ab59c200dac515e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Project.View::Project.View.Combat.DummyHitFeedbackView
+  visualShakeRoot: {fileID: 1838905250}
+  targetRenderer: {fileID: 0}
+  fallbackEntityId: 1001
+  flashColor: {r: 1.6, g: 1.4, b: 1.2, a: 1}
+  lightFlashDuration: 0.08
+  heavyFlashDuration: 0.14
+  lightShakeAmplitude: 0.08
+  heavyShakeAmplitude: 0.18
+  shakeDuration: 0.16
+--- !u!114 &966624360
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 966624358}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1843f04e30f54b2f85228ee0901de30, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Project.View::Project.View.Combat.DummyLockTarget
+  entityId: 1001
+  lockPointHeight: 1.3
+  bodyRadius: 0.5
+  bodyHeight: 1.8
+  playerViewController: {fileID: 1772471398}
+  HitLog: 0
+--- !u!4 &966624361
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 966624358}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: -4, y: 0, z: 8}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1838905250}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1033899984
 GameObject:
   m_ObjectHideFlags: 0
@@ -1681,6 +1754,79 @@ RectTransform:
   m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0, y: 0}
+--- !u!1 &1060173338
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1060173341}
+  - component: {fileID: 1060173340}
+  - component: {fileID: 1060173339}
+  m_Layer: 7
+  m_Name: DummyRoot2
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1060173339
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1060173338}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8191755c7ac1041e6ab59c200dac515e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Project.View::Project.View.Combat.DummyHitFeedbackView
+  visualShakeRoot: {fileID: 2138265725}
+  targetRenderer: {fileID: 0}
+  fallbackEntityId: 1001
+  flashColor: {r: 1.6, g: 1.4, b: 1.2, a: 1}
+  lightFlashDuration: 0.08
+  heavyFlashDuration: 0.14
+  lightShakeAmplitude: 0.08
+  heavyShakeAmplitude: 0.18
+  shakeDuration: 0.16
+--- !u!114 &1060173340
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1060173338}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1843f04e30f54b2f85228ee0901de30, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Project.View::Project.View.Combat.DummyLockTarget
+  entityId: 1002
+  lockPointHeight: 1.3
+  bodyRadius: 0.5
+  bodyHeight: 1.8
+  playerViewController: {fileID: 1772471398}
+  HitLog: 0
+--- !u!4 &1060173341
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1060173338}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 4, y: 0, z: 8}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 2138265725}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1226019495
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -2705,33 +2851,13 @@ GameObject:
   - component: {fileID: 1838905249}
   - component: {fileID: 1838905248}
   - component: {fileID: 1838905247}
-  - component: {fileID: 1838905246}
-  - component: {fileID: 1838905251}
   m_Layer: 7
-  m_Name: Dummy_01
+  m_Name: Visual
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1838905246
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1838905245}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d1843f04e30f54b2f85228ee0901de30, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Project.View::Project.View.Combat.DummyLockTarget
-  entityId: 1001
-  lockPointHeight: 0.3
-  bodyRadius: 0.5
-  bodyHeight: 1.8
-  playerViewController: {fileID: 1772471398}
-  HitLog: 0
 --- !u!136 &1838905247
 CapsuleCollider:
   m_ObjectHideFlags: 0
@@ -2820,35 +2946,14 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1838905245}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -4, y: 1, z: 8}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0, y: 1, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1821026920}
-  m_Father: {fileID: 0}
+  m_Father: {fileID: 966624361}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1838905251
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1838905245}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8191755c7ac1041e6ab59c200dac515e, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Project.View::Project.View.Combat.DummyHitFeedbackView
-  visualShakeRoot: {fileID: 0}
-  targetRenderer: {fileID: 0}
-  fallbackEntityId: 1001
-  flashColor: {r: 1.6, g: 1.4, b: 1.2, a: 1}
-  lightFlashDuration: 0.08
-  heavyFlashDuration: 0.14
-  lightShakeAmplitude: 0.08
-  heavyShakeAmplitude: 0.18
-  shakeDuration: 0.16
 --- !u!1 &1843725223
 GameObject:
   m_ObjectHideFlags: 0
@@ -3128,33 +3233,13 @@ GameObject:
   - component: {fileID: 2138265724}
   - component: {fileID: 2138265723}
   - component: {fileID: 2138265722}
-  - component: {fileID: 2138265721}
-  - component: {fileID: 2138265726}
   m_Layer: 7
-  m_Name: Dummy_02
+  m_Name: Visual
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &2138265721
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2138265720}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d1843f04e30f54b2f85228ee0901de30, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Project.View::Project.View.Combat.DummyLockTarget
-  entityId: 1002
-  lockPointHeight: 0.3
-  bodyRadius: 0.5
-  bodyHeight: 1.8
-  playerViewController: {fileID: 1772471398}
-  HitLog: 0
 --- !u!136 &2138265722
 CapsuleCollider:
   m_ObjectHideFlags: 0
@@ -3243,35 +3328,14 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2138265720}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 4, y: 1, z: 8}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 0, y: 1, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1820968631}
-  m_Father: {fileID: 0}
+  m_Father: {fileID: 1060173341}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &2138265726
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2138265720}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8191755c7ac1041e6ab59c200dac515e, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Project.View::Project.View.Combat.DummyHitFeedbackView
-  visualShakeRoot: {fileID: 0}
-  targetRenderer: {fileID: 0}
-  fallbackEntityId: 1001
-  flashColor: {r: 1.6, g: 1.4, b: 1.2, a: 1}
-  lightFlashDuration: 0.08
-  heavyFlashDuration: 0.14
-  lightShakeAmplitude: 0.08
-  heavyShakeAmplitude: 0.18
-  shakeDuration: 0.16
 --- !u!114 &2763469772917067291 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 1877459541264434156, guid: f4cb111140f6ad1468a6cc7bf8909669, type: 3}
@@ -3358,8 +3422,8 @@ SceneRoots:
   - {fileID: 607166937}
   - {fileID: 491841932}
   - {fileID: 157261595}
-  - {fileID: 1838905250}
-  - {fileID: 2138265725}
+  - {fileID: 966624361}
+  - {fileID: 1060173341}
   - {fileID: 1786694160}
   - {fileID: 1226019495}
   - {fileID: 6140589176107890637}

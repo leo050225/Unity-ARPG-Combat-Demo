@@ -60,7 +60,7 @@ namespace Project.View.Player
         
         // 卡肉計時狀態
         private bool _wasInSkill;
-        private bool _wasDodging;
+        private int _lastDodgeSequenceId;
         private float _hitstopRemainingSec;
 
         // 單角獨立模式專用的候選目標暫存清單 
@@ -79,6 +79,9 @@ namespace Project.View.Player
         public Vector3 Position => transform.position;
         public Quaternion Rotation => transform.rotation;
         public bool IsGrounded => _cc != null && _cc.enabled && _cc.isGrounded;
+
+        // 給角色轉移用
+        public PlayerViewController ActiveUnit => _squadOwner != null ? _squadOwner.ActiveUnit : this;
 
         /// <summary>
         /// 取得必要碰撞元件，並預先快取所有 EventBus 回呼委派以消除後續訂閱配置
@@ -153,7 +156,7 @@ namespace Project.View.Player
                 GameSimulation.Active.IsPaused = false;
             }
 
-            // // 初始同步顯示狀態
+            // 初始同步顯示狀態
             if(_sim != null)
             {
                 ApplyPresenceVisual(_sim.CurrentPresence, false);
@@ -254,14 +257,18 @@ namespace Project.View.Player
 
                 bool isInSkill = _sim.ActionHfsm.CurrentSkill != null;
                 bool isDodging = _sim.CurrentState == ActionStateId.Dodge;
+                bool dodgeJustStarted = isDodging && _sim.DodgeSequenceId != _lastDodgeSequenceId;
 
                 animator.SetFloat(HashMoveX, _sim.AnimMoveLocal.x, 0.08f, Time.unscaledDeltaTime);
                 animator.SetFloat(HashMoveY, _sim.AnimMoveLocal.y, 0.08f, Time.unscaledDeltaTime);
                 animator.SetBool(HashIsDodging, isDodging);
 
+                
+
                 // 閃避起手上升沿 即解除殘留卡肉並強制從第 0 秒切入閃避動畫
-                if(isDodging && !_wasDodging)
+                if(dodgeJustStarted)
                 {
+                    _lastDodgeSequenceId = _sim.DodgeSequenceId;
                     _hitstopRemainingSec = 0f;
                     animator.speed = 1f;
                     if(animator.HasState(0, HashDodge))
@@ -280,7 +287,6 @@ namespace Project.View.Player
 
                 // 保存本幀狀態供下一幀做邊緣比對
                 _wasInSkill = isInSkill;
-                _wasDodging = isDodging;
             }
         }
 

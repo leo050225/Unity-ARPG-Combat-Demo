@@ -131,7 +131,7 @@ namespace Project.View.Input
             bool isForwardNow = move.y > 0.5f;
 
             // 【上升沿偵測（Rising Edge）】只在「上一幀未按、本幀剛按下」的瞬間觸發一次，
-            // 避免長按 W 期間每幀都把 _lastForwardTapTime 覆蓋掉
+            // 避免長按 W 期間每幀都把 _lastFowardTapTime 覆蓋掉
             if(isForwardNow && !_wasForwardPressed)
             {
                 float now = Time.unscaledTime;

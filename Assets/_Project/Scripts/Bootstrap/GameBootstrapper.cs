@@ -55,7 +55,7 @@ namespace Project.Bootstrap
         }
 
         /// <summary>
-        /// BootScene 專職基建初始化（無攝影機、無 UI)
+        /// BootScene 專職基建初始化（無攝影機、無 UI）
         /// 就緒後立即透過標準清場換場流程進入 HomeScene
         /// </summary>
         private async void Start()

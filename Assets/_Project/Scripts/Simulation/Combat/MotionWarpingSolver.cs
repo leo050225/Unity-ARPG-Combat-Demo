@@ -25,7 +25,7 @@ namespace Project.Simulation.Combat
         private float _prevCureValue;                       // 上一次採樣到的累計位移曲線 Y 值 用來計算本 Tick 增量
         
         public MotionWarpingSolver(
-            float capsuleRadius = 0.4f,
+            float capsuleRadius = 0.3f,
             float capsuleHeight = 1.8f,
             float safetyMargin = 0.15f
         )
@@ -51,13 +51,13 @@ namespace Project.Simulation.Combat
         /// 招式起手第 0 Tick 呼叫 決定本次出招的最終朝向與總移動距離
         /// 會優先對齊中鍵鎖定目標 
         /// 其次嘗試近距軟索敵；若啟用 Motion Warping 則依敵我間距動態伸縮總位移
+        /// </summary>
         /// <param name="skill">即將施放的招式配置。</param>
         /// <param name="casterGroundPos">施法者起手瞬間的腳底世界座標。</param>
         /// <param name="desiredForwardXZ">玩家輸入或當前朝向所指定的期望方向。</param>
         /// <param name="lockableTarget">目前的中鍵鎖定目標（未鎖定時為 null）。</param>
         /// <param name="combatTargets">場上所有候選戰鬥目標（未鎖定時供軟索敵掃描）。</param>
         /// <param name="snappedRotation">輸出對齊後的目標旋轉四元數，供移動層在起手瞬間轉身。</param>
-        /// </summary>
         public void BeginSkill(
             SkillConfig skill,
             Vector3 casterGroundPos,
@@ -140,7 +140,7 @@ namespace Project.Simulation.Combat
             Vector3 dir = stepDistance >= 0f ? _warpDirectionXZ : -_warpDirectionXZ;
             float absDist = Mathf.Abs(stepDistance);
 
-            /// 高速突進障礙攔截：在真正移動前沿突進方向投射角色膠囊，防高速單步位移直接穿進掩體柱
+            // 高速突進障礙攔截：在真正移動前沿突進方向投射角色膠囊，防高速單步位移直接穿進掩體柱
             if(skill.movementType == SkillMovementType.ObstacleCheckedDash && absDist > 0.001f)
             {
                 GetCapsulePoints(currentGroundPos, out Vector3 p1, out Vector3 p2);
@@ -149,7 +149,7 @@ namespace Project.Simulation.Combat
                     _obstacleMask, QueryTriggerInteraction.Ignore
                 ))
                 {
-                    // 瞬移位置
+                    // 突進到障礙物前的安全距離
                     float safeDist = Mathf.Max(0f, hit.distance - _safetyMargin);
 
                     // 可視化
@@ -207,7 +207,7 @@ namespace Project.Simulation.Combat
                 candidatePos.y = groundHit.point.y;
             }
 
-            // 標示通過全部三步驟檢核後的最終安全站立位置
+            // 畫出起點到落點的瞬移路徑線
             RuntimeDebugDraw.DrawLine(
                 currentGroundPos + Vector3.up * 0.9f,
                 candidatePos + Vector3.up * 0.9f,

@@ -19,10 +19,10 @@ namespace Project.View.World
         [SerializeField] private CanvasGroup fadeCanvasGroup;
         [SerializeField] private float fadeDuration = 0.25f; // 黑屏淡入或淡出各自花費的秒數
 
-        // 防重入鎖所 防止玩家剛落地又瞬間觸發傳送門
+        // 防重入鎖 防止玩家剛落地又瞬間觸發傳送門
         private static bool _isTeleporting;
 
-        // 使否為目前傳送們持有鎖
+        // 是否為目前傳送門持有鎖
         private bool _ownsLock;
 
         void OnTriggerEnter(Collider other)
@@ -60,8 +60,9 @@ namespace Project.View.World
             yield return FadeCanvas(0f, 1f);
 
             // 3. 角色轉移
-            player.TeleportTo(destinationPoint.position, destinationPoint.rotation);
-            player.SetZone(targetZone);
+            PlayerViewController target = player.ActiveUnit;
+            target.TeleportTo(destinationPoint.position, destinationPoint.rotation);
+            target.SetZone(targetZone);
 
             // 等待一個渲染幀：確保 LateUpdate 完成 VisualRoot 硬切定位與第三人稱攝影機跟隨對齊後才掀開黑幕
             yield return null;

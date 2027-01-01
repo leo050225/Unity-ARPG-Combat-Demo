@@ -13,10 +13,7 @@ using UnityEngine.InputSystem;
 namespace Project.View.UI
 {
     /// <summary>
-    /// 作品集展示專用極簡 HUD：
-    /// 1. 鎖定準心世界座標投影（零 LayoutGroup，單一 RectTransform 位移）。
-    /// 2. 左上角 0 GC 狀態列：FPS / 幀耗時 / F3 切換 30-60-無限制 / 60Hz SimTicks / 當前職業 / F2 狀態。
-    /// 3. 按 F4 可一鍵隱藏 HUD（方便錄製純淨戰鬥畫面）。
+    /// 作品集展示專用極簡 HUD
     /// </summary>
     [DefaultExecutionOrder(20)] // 晚於 ThirdPersonCameraController(10)，確保準心投影與當幀鏡頭完全對齊
     public sealed class DemoOverlayHUD : MonoBehaviour

@@ -27,7 +27,7 @@ namespace Project.Simulation
     {
         
         public const int TickRate = 60; // 邏輯頻率Hz
-        public const float FixedDeltaTime = 1f / TickRate; // 單次邏輯運算時常
+        public const float FixedDeltaTime = 1f / TickRate; // 單次邏輯運算時長
         public const int MaxTickPerFrame = 4; // 單次渲染幀的運算上限，防止卡頓時單幀運算量無限膨脹和死亡螺旋
         private const float MaxFrameDeltaTime = FixedDeltaTime * MaxTickPerFrame; // 單次渲染幀的時間上限
 
@@ -72,7 +72,7 @@ namespace Project.Simulation
         }
 
         /// <summary>
-        /// 切場或重開戰局時重製所有計數器、時間蓄水池與已註冊子系統清單
+        /// 切場或重開戰局時重置所有計數器、時間蓄水池與已註冊子系統清單
         /// </summary>
         public void Reset()
         {
@@ -118,7 +118,7 @@ namespace Project.Simulation
                 ticksExecuted++;
             }
             
-            // 4. 極端卡頓清債歸零
+            // 3. 極端卡頓清債歸零
             if(ticksExecuted >= MaxTickPerFrame && _accumulator >= FixedDeltaTime)
             {
                 _accumulator %= FixedDeltaTime;
@@ -127,7 +127,7 @@ namespace Project.Simulation
             // 記錄本張渲染畫面實際執行的邏輯步數
             LastFrameTickCount = ticksExecuted;
 
-            // 5. 將蓄水池裡不夠 1 個邏輯步的「殘餘零頭時間」換算成 0.0 ~ 1.0 比例，供表現層做高刷平滑插值
+            // 4. 將蓄水池裡不夠 1 個邏輯步的「殘餘零頭時間」換算成 0.0 ~ 1.0 比例，供表現層做高刷平滑插值
             InterpolationAlpha = _accumulator / FixedDeltaTime;
         }
 

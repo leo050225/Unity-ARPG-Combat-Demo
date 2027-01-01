@@ -200,7 +200,7 @@ namespace Project.Core.Resources
         {
             _tempReleaseKeys.Clear();
             
-            // 1. 紀錄需要清理的資源Key
+            // 1. 記錄需要清理的資源Key
             foreach(KeyValuePair<string, AssetEntry> kvp in _entries)
             {
                 if(!kvp.Value.IsPersistent)

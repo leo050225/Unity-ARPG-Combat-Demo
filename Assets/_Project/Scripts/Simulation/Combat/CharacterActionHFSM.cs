@@ -50,7 +50,7 @@ namespace Project.Simulation.Combat
     public struct SkillTickResult
     {
         public bool TriggeredDodge;             // 是否消費閃避輸入 請求外層立即閃避
-        public bool HasRotationOverride;        // 是否強制複寫角色朝向
+        public bool HasRotationOverride;        // 是否強制覆寫角色朝向
         public Quaternion OverrideRotation;     // 要套用的目標朝向
         public Vector3 HorizontalDisplacement;  // 水平位移量
         public bool TriggerTeleport;            // 是否觸發瞬移
@@ -84,7 +84,7 @@ namespace Project.Simulation.Combat
         // 是否處於招式釋放中 招式中會鎖定移動 改用招式自帶的位移
         public bool IsInSkillAction => CurrentSkill != null;
 
-        // 無敵狀態判定 合軸角色全程無敵 在安全區無敵
+        // 無敵狀態判定 合軸殘留全程無敵 或處於招式配置的無敵幀區間
         public bool IsInvincible => Presensce == CharacterPresenceState.OnField_Residual || 
                 (CurrentSkill != null && CurrentTimeline.IsInvincibleAt(SkillElapsedTicks));
 
@@ -554,16 +554,16 @@ namespace Project.Simulation.Combat
             IReadOnlyList<ICombatTarget> targets
         )
         {
-            // 1. 多段攻擊間隔計時語重刷新
+            // 1. 多段攻擊間隔計時與重新刷新
             if(CurrentTimeline.HitIntervalTicks > 0)
             {
-                _multiHitTickCounter++;
                 if(_multiHitTickCounter >= CurrentTimeline.HitIntervalTicks)
                 {
-                    _multiHitTickCounter = 0;                           // 重製計數器
-                    _debugDrawnThisActiveWindow = false;                // 重製繪畫幾何框推送
+                    _multiHitTickCounter = 0;                           // 重置計數器
+                    _debugDrawnThisActiveWindow = false;                // 重置繪畫幾何框推送
                     _dedupBuffer.Reset(++_globalAttackInstanceCounter); //遞增全域實例流水號並清空已命中名單 讓範圍內的同一敵人能合法吃下新一波傷害
                 }
+                _multiHitTickCounter++;
             }
 
             // 2. 壓平 正規化 掃描朝向
@@ -633,7 +633,7 @@ namespace Project.Simulation.Combat
                 // 特效的位置 用鏡頭鎖定敵人的位置
                 Vector3 hitPoint = target.LockPointPosition;
 
-                // 5A 封裝struct的傷害附載
+                // 5A 封裝 struct 的傷害負載
                 var payload = new HitPayload(
                     _dedupBuffer.AttackInstanceId,
                     CharacterEntityId,
@@ -645,7 +645,7 @@ namespace Project.Simulation.Combat
                     CurrentSkill.hitstopTicks,
                     hitPoint
                 );
-                // in唯獨傳遞
+                // in 唯讀傳遞
                 target.ApplyHit(in payload);
 
                 // 5B 廣播命中特效（解耦表現層：由 PlayerViewController 觸發局部卡肉、其他模組處理震屏／音效／閃白）
@@ -660,7 +660,7 @@ namespace Project.Simulation.Combat
                     hitPoint
                 ));
 
-                // 5C 如果有配置特效 廣播 從物件池取出特效撥放
+                // 5C 如果有配置特效 廣播 從物件池取出特效播放
                 if(!string.IsNullOrEmpty(CurrentSkill.hitVfxAssetKey))
                 {
                     EventBus.Publish(new PlayVfxEvent(

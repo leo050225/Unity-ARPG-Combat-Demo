@@ -44,7 +44,7 @@ namespace Project.Simulation.Combat
         /// 進入「極限視域（時空斷裂）」不對稱慢動作
         /// 玩家維持原速度 敵人和特效降速
         /// </summary>
-        /// /// <param name="durationSeconds">慢動作持續真實秒數</param>
+        /// <param name="durationSeconds">慢動作持續真實秒數</param>
         /// <param name="enemyScale">敵方時間倍率</param>
         /// <param name="vfxScale">特效時間倍率</param>
         public void EnterVitalView(float durationSeconds = 2.5f, float enemyScale = 0.2f, float vfxScale = 0.35f)

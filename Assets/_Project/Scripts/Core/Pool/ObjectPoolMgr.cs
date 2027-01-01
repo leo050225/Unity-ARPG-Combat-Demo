@@ -96,7 +96,7 @@ namespace Project.Core.Pool
         
         /// <summary>
         /// 同步零等待取出物件實例
-        /// 呼叫前必須確保該 assetKey 已經過 PrewarmAsync 建桶；若找不到對應池桶會報錯並回傳 null
+        /// 呼叫前必須確保該 assetKey 已經過 PrewarmAsync 建桶；若找不到對應池桶會靜默回傳 null
         /// </summary>
         public GameObject SpawnPrewarmed(
             string assetKey,
@@ -107,7 +107,7 @@ namespace Project.Core.Pool
         {
             if(!_buckets.TryGetValue(assetKey, out PoolBucket bucket))
             {
-                Debug.LogError($"[ObjectPoolMgr] 嘗試同步取出未預熱的資源 Key={assetKey}，請先執行 PrewarmAsync。");
+                // Debug.LogError($"[ObjectPoolMgr] 嘗試同步取出未預熱的資源 Key={assetKey}，請先執行 PrewarmAsync。");
                 return null;
             }
 

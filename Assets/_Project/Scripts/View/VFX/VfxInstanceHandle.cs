@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Project.View.VFX
 {
     /// <summary>
-    /// 特效物件池總管
+    /// 單一特效實例的控制元件（供物件池借還時重置粒子與拖尾）
     /// </summary>
     public sealed class VfxInstanceHandle : MonoBehaviour, IPoolable
     {

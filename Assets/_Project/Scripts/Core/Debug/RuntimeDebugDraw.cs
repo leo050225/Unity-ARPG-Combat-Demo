@@ -165,7 +165,7 @@ namespace Project.Core.Debugging
 
         /// <summary>
         /// 清除所有已超過存活時間的繪製指令
-        /// 保證有效區間內個數值都是有效的
+        /// 保證有效區間內各數值都是有效的
         /// </summary>
         public static void PruneExpired(float nowUnscaledTime)
         {

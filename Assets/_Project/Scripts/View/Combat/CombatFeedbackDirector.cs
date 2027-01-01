@@ -8,6 +8,7 @@ namespace Project.View.Combat
     /// <summary>
     /// 全域戰鬥音畫回饋控制
     /// </summary>
+    [RequireComponent(typeof(AudioSource))]
     public sealed class CombatFeedbackDirector : MonoBehaviour
     {
         [Header("攝影機震屏連結")]
@@ -83,7 +84,7 @@ namespace Project.View.Combat
         }
 
         /// <summary>
-        /// >實戰無縫切人
+        /// 實戰無縫切人
         /// </summary>
         private void OnSquadSwapped(SquadSwappedEvent evt)
         {
@@ -92,7 +93,7 @@ namespace Project.View.Combat
 
         /// <summary>
         /// 播放單發音效
-        /// 透過 ±5% 微幅隨機音高 消除連續撥放重複感
+        /// 透過 ±5% 微幅隨機音高 消除連續播放重複感
         /// </summary>
         private void PlayOneShotRandomPitch(AudioClip clip, float volume)
         {

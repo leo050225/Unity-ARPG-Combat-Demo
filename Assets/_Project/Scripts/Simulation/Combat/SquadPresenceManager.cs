@@ -67,7 +67,7 @@ namespace Project.Simulation.Combat
         /// </summary>
         public bool TryQuickSwap(int currentTick, Vector3 cameraForwardXZ)
         {
-            // 1. 還沒在冷卻
+            // 1. 還在冷卻中 不允許切人
             if(currentTick < _nextSwapAllowedTick) return false;
 
             // 2. 算出下一個切換的角色槽位
@@ -92,7 +92,7 @@ namespace Project.Simulation.Combat
 
                 entryPos = _swapSolver.SolveSafeEntryPosition(anchorPos, facingXZ);
 
-                // 舊角色轉為何軸殘留
+                // 舊角色轉為合軸殘留
                 outgoing.SetPresence(CharacterPresenceState.OnField_Residual);
             }
             else
@@ -102,7 +102,7 @@ namespace Project.Simulation.Combat
                 outgoing.ForceDismissOffField();
             }
 
-            // 新角上場前設定
+            // 5. 新角上場前設定
             incoming.SetZone(zone);
             incoming.PrepareForSwapIn();
             incoming.SetPresence(CharacterPresenceState.OnField_Controlled);

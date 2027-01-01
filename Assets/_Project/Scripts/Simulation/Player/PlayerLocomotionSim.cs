@@ -36,7 +36,7 @@ namespace Project.Simulation.Player
         bool IsGrounded {get;}                                  // 角色是否著地
         void Move (Vector3 motion);                             // 角色移動
         void SetRotation(Quaternion rotation);                  // 設定角色轉向
-        void Teleport(Vector3 position, Quaternion rotation);   // 角色傳送/順移
+        void Teleport(Vector3 position, Quaternion rotation);   // 角色傳送/瞬移
     }
     
     /// <summary>
@@ -55,11 +55,12 @@ namespace Project.Simulation.Player
         private const int DodgeDurationTicks = 16;  // 單次閃避位移總長
         private const int DodgeInvincibleTicks = 12;// 閃避前段無敵幀長度
         private const int DodgeCooldownTicks = 48;  // 連閃兩次後的冷卻時間
+        private const int DodgeChainWindowTicks = 60; // 1.00s 連閃視窗（超過未連閃則次數歸零）
         private const int MaxConsecutiveDodges = 2; // 進入冷卻前允許連續施放的最大閃避次數
 
         // 子系統
         private readonly ICharaterMover _mover;             // 表現層身體執行器
-        private readonly TargetLockSystem _lockSystem;      // 所敵管理器
+        private readonly TargetLockSystem _lockSystem;      // 索敵管理器
         private readonly CharacterActionHFSM _actionHfsm;   // 第三層狀態機 角色動作
 
         // 可攻擊目標清單
@@ -78,16 +79,20 @@ namespace Project.Simulation.Player
         // 動態物理與閃避執行期狀態
         private float _verticalVelocity;                // 當前垂直速度
         private Vector3 _dodgeDirXZ = Vector3.forward;  // 本次閃避鎖定的水平方向單位向量
+
         private int _dodgeRemainingTicks;               // 當前閃避剩餘的位移 Tick 數
         private int _dodgeChargesUsed;                  // 本輪已消耗的連續閃避次數
         private int _dodgeCooldownEndTick = -1;         // 閃避冷卻解除的目標 Tick 編號
         private int _dodgeInvincibleUntilTick = -1;     // 閃避無敵幀截止的目標 Tick 編號
+        private int _lastDodgeEndTick = -1; // 上一次閃避結束的邏輯 Tick
 
         // 對外快取
         public WorldZoneType CurrentZone {get; private set;} = WorldZoneType.Lobby;
         public ActionStateId CurrentState {get; private set;} = ActionStateId.Idle;
         public CharacterActionHFSM ActionHfsm => _actionHfsm;
         public CharacterPresenceState CurrentPresence => _actionHfsm.Presensce;
+
+        public int DodgeSequenceId { get; private set; }
 
         // 前後 2Tick 位置與旋轉快照
         public Vector3 PrevPosition {get; private set;}
@@ -103,7 +108,7 @@ namespace Project.Simulation.Player
 
         /// <summary>整合判斷角色在指定 Tick 是否處於無敵狀態</summary>
         public bool IsInvincible(int currentTick) =>
-            currentTick <= _dodgeInvincibleUntilTick || _actionHfsm.IsInvincible;
+            currentTick < _dodgeInvincibleUntilTick || _actionHfsm.IsInvincible;
 
         public PlayerLocomotionSim(
             ICharaterMover mover,
@@ -126,7 +131,7 @@ namespace Project.Simulation.Player
         /// <summary>更新場上可攻擊目標</summary>
         public void SetCombatTargets(IReadOnlyList<ICombatTarget> targets) => _combatTargets = targets;
 
-        /// <summary>轉發障礙物與地形圖層遮罩給HFXM</summary>
+        /// <summary>轉發障礙物與地形圖層遮罩給 HFSM</summary>
         public void ConfigureCollisionMasks(LayerMask obstacleMask, LayerMask groundMask) =>
             _actionHfsm.ConfigureCollisionMasks(obstacleMask, groundMask);
 
@@ -353,13 +358,20 @@ namespace Project.Simulation.Player
 
         /// <summary>
         /// 檢查是否能閃避
-        /// 如果發現閃避額度沒了 進行重製
+        /// 如果發現閃避額度沒了 進行重置
         /// </summary>
         private bool CanStartDodge(int currentTick)
         {
             if(currentTick < _dodgeCooldownEndTick) return false;
 
             if(_dodgeChargesUsed >= MaxConsecutiveDodges)
+            {
+                _dodgeChargesUsed = 0;
+            }
+            // 非閃避中且已超過連閃視窗，自動恢復單次閃避次數
+            else if(_dodgeRemainingTicks <= 0
+                    && _dodgeChargesUsed > 0
+                    && currentTick - _lastDodgeEndTick > DodgeChainWindowTicks)
             {
                 _dodgeChargesUsed = 0;
             }
@@ -372,6 +384,8 @@ namespace Project.Simulation.Player
         /// </summary>
         private void StartDodge(int currentTick, Vector3 moveDirWorld, bool hasMoveInput)
         {
+            DodgeSequenceId++;
+
             // 中斷任何進行中的招式，讓 HFSM 記錄轉入閃避狀態
             _actionHfsm.CancelCurrentSkillTo(ActionStateId.Dodge);
 
@@ -391,6 +405,9 @@ namespace Project.Simulation.Player
             _mover.SetRotation(Quaternion.LookRotation(_dodgeDirXZ, Vector3.up));
             _dodgeRemainingTicks = DodgeDurationTicks;
             _dodgeInvincibleUntilTick = currentTick + DodgeInvincibleTicks;
+
+            // 寫入當前閃避預期結束Tick（防閃避中途被切人／強制中斷時殘留舊時間戳）
+            _lastDodgeEndTick = currentTick + DodgeDurationTicks;
 
             // 累加連閃次數；用完兩段後才開始起算冷卻
             _dodgeChargesUsed++;
@@ -417,6 +434,9 @@ namespace Project.Simulation.Player
             _dodgeRemainingTicks--;
             if(_dodgeRemainingTicks <= 0)
             {
+                // 寫入實際結束 Tick，作為連閃視窗的起算點
+                _lastDodgeEndTick = currentTick;
+
                 // 如果按住Shift 或持續奔跑
                 if(hasMoveInput && _latestInput.IsShiftHeld)
                 {

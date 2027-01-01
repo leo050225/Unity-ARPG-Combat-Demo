@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Project.Simulation.Combat
 {
     /// <summary>
-    ///單次攻擊命中的唯讀傷害與回饋資料封包
+    /// 單次攻擊命中的唯讀傷害與回饋資料封包
     /// 由 CharacterActionHFSM 在確認幾何掃描命中後封裝
     /// </summary>
     public readonly struct HitPayload
@@ -62,8 +62,8 @@ namespace Project.Simulation.Combat
     /// </summary>
     public sealed class HitDedupBuffer
     {
-        private readonly int[] _hitEntityIds;   // 存儲本輪椅命終目標
-        private int _count;                     // 紀錄中 有效數量
+        private readonly int[] _hitEntityIds;   // 存儲本輪已命中目標
+        private int _count;                     // 目前記錄的有效數量
         
         public int AttackInstanceId {get; private set;} // 攻擊實例流水號
         public int Count => _count;
@@ -74,7 +74,7 @@ namespace Project.Simulation.Combat
         }
         
         /// <summary>
-        /// 開始 新攻擊 或 多段攻擊到達重製週期 時呼叫 重置去重名單並綁定新實例 ID
+        /// 開始 新攻擊 或 多段攻擊到達重置週期 時呼叫 重置去重名單並綁定新實例 ID
         /// </summary>
         public void Reset(int newAttackInstanceId)
         {
@@ -115,7 +115,7 @@ namespace Project.Simulation.Combat
         /// 3D扇形柱體掃描
         /// 狀態與去重 → Y 軸區間重疊 → 水平距離平方 → 貼身寬容與點積夾角
         /// </summary>
-        /// /// <param name="origin">扇形圓心底面世界座標（已套用 SkillConfig.hitForwardOffset）。</param>
+        /// <param name="origin">扇形圓心底面世界座標（已套用 SkillConfig.hitForwardOffset）。</param>
         /// <param name="forward">攻擊朝向向量（內部會自動壓平至 XZ 平面並安全正規化）。</param>
         /// <param name="radius">攻擊扇形半徑（判定時會自動加上目標自身的 BodyRadius）。</param>
         /// <param name="halfAngleDeg">扇形半張角（度數，總張角為兩倍；>= 179.9° 時自動跳過角度檢核）。</param>
