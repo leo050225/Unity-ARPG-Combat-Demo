@@ -2,9 +2,11 @@
 
 基于 Unity 6 和 C# 开发的单机 3D 动作战斗 Demo，展示快节奏动作游戏的客户端核心：角色操作、技能系统、双角色切换和资源管理。
 
-> **当前状态：阶段性收尾。** 核心操作与战斗原型已经完成，目前以木桩作为攻击目标。敌人 AI、完整 UI 和网络功能尚未实现，详见[后续规划](#后续规划)。
+> **B 站演示视频**：[点击前往 Bilibili 观看实机演示视频](https://www.bilibili.com/video/BV1sA2BzmEWx/?share_source=copy_web&vd_source=8ccc85a1db21bde470af8bc574a1ae52)
 
-<!-- 演示视频和可执行文件完成后，把链接放在这里 -->
+> **Windows 试玩包下载**：[点击前往 Releases v1.0.0 下载可执行文件（解压即玩）](https://github.com/leo050225/Unity-ARPG-Combat-Demo/releases/tag/v1.0.0)
+
+> **当前状态：阶段性收尾。** 核心操作与战斗原型已经完成，目前以木桩作为攻击目标。敌人 AI、完整 UI 和网络功能尚未实现，详见[后续规划](#后续规划)。
 
 ## 项目目的
 
